@@ -20,6 +20,8 @@ test('SSR emptiness decodes numeric and hex whitespace entities', () => {
 		assert.equal(isHtmlEmpty('<p>&#xA0;</p>'), true);
 		assert.equal(isHtmlEmpty('<p>hello</p>'), false);
 		assert.equal(isHtmlEmpty('<p><img src="x"></p>'), false);
+		assert.equal(isHtmlEmpty('<p>&#128512;</p>'), false);
+		assert.equal(isHtmlEmpty('<p>&#x110000;</p>'), false);
 	} finally {
 		if (hadParser) globalThis.DOMParser = original;
 	}

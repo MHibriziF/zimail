@@ -11,13 +11,13 @@ export function stripHtml(html: string): string {
 		.replace(/<\/(p|div|h[1-6]|li|tr)>/gi, '\n');
 	return (
 		stripTags(withBreaks)
-			.replace(/&nbsp;/g, ' ')
-			.replace(/&lt;/g, '<')
-			.replace(/&gt;/g, '>')
-			.replace(/&quot;/g, '"')
-			.replace(/&#39;/g, "'")
+			.replaceAll('&nbsp;', ' ')
+			.replaceAll('&lt;', '<')
+			.replaceAll('&gt;', '>')
+			.replaceAll('&quot;', '"')
+			.replaceAll('&#39;', "'")
 			// Last, so `&amp;lt;` becomes the text `&lt;` rather than `<`.
-			.replace(/&amp;/g, '&')
+			.replaceAll('&amp;', '&')
 			.replace(/\n{3,}/g, '\n\n')
 			.trim()
 	);

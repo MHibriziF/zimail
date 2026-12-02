@@ -20,7 +20,8 @@ function isSafeOrigin(origin: string): boolean {
 }
 
 function shellSingleQuote(value: string): string {
-	return `'${value.replaceAll("'", `'\\''`)}'`;
+	const escaped = value.replaceAll("'", String.raw`'\''`);
+	return `'${escaped}'`;
 }
 
 export const GET: RequestHandler = ({ url }) => {

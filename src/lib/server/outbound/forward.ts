@@ -108,7 +108,8 @@ export function buildForwardedMessages(
 		].join('');
 	});
 
-	const text = `${noteText ? `${noteText}\n\n` : ''}${textMessages.join('\n\n')}`;
+	const notePrefix = noteText ? `${noteText}\n\n` : '';
+	const text = notePrefix + textMessages.join('\n\n');
 
 	// `gmail_quote` is what mail clients — this one included — fold a forwarded
 	// message behind, so the reader sees the note first rather than the history.

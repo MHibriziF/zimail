@@ -69,7 +69,7 @@ export async function suggestRecipients(
 		: [...seen.values()];
 
 	return matches
-		.sort((a, b) => {
+		.toSorted((a, b) => {
 			const aStarts = a.address.startsWith(needle) ? 0 : 1;
 			const bStarts = b.address.startsWith(needle) ? 0 : 1;
 			if (aStarts !== bStarts) return aStarts - bStarts;

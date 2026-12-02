@@ -99,7 +99,8 @@ export async function applyPendingMigrations(db: D1Database): Promise<string[]> 
 }
 
 function describe(error: unknown): string {
-	return error instanceof Error ? error.message : String(error);
+	if (error instanceof Error) return error.message;
+	return typeof error === 'string' ? error : JSON.stringify(error);
 }
 
 /**

@@ -26,7 +26,7 @@ const svelteApp = sveltekit as SvelteKitWorker;
 export default {
 	fetch(request: Request, env: Env, ctx: ExecutionContext) {
 		if (typeof svelteApp.fetch !== 'function') {
-			throw new Error('SvelteKit worker export is missing fetch');
+			throw new TypeError('SvelteKit worker export is missing fetch');
 		}
 		return svelteApp.fetch(asWebhookRequest(request), env, ctx);
 	},

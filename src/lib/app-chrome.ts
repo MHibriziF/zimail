@@ -6,7 +6,7 @@ export const PRIMARY_TABS = ['/inbox', '/starred', '/sent'] as const;
 export type NavDirection = 'forward' | 'back' | 'tab';
 
 export function isMailboxPath(pathname: string): boolean {
-	return MAILBOX_PATHS.some((path) => pathname === path);
+	return (MAILBOX_PATHS as readonly string[]).includes(pathname);
 }
 
 /** Thread and compose take over the phone — no search bar or tab bar. */
@@ -15,7 +15,7 @@ export function isStackedPath(pathname: string): boolean {
 }
 
 export function isPrimaryTab(pathname: string): boolean {
-	return PRIMARY_TABS.some((path) => pathname === path);
+	return (PRIMARY_TABS as readonly string[]).includes(pathname);
 }
 
 /** Settings and admin — keep the tab bar, hide the search topbar. */

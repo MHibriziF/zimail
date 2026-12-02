@@ -42,13 +42,13 @@ export async function sendForwardedMessages(
 	originals: EmailRow[],
 	input: ForwardRequest
 ): Promise<{ emailId: string }> {
-	if (originals.length === 0) throw new Error('No messages to forward');
-	if (parseRecipients(input.to).length === 0) throw new Error('A recipient is required');
 	const ordered = orderForwardedMessages(originals);
+	const identityTarget = ordered.at(-1);
+	if (!identityTarget) throw new Error('No messages to forward');
+	if (parseRecipients(input.to).length === 0) throw new Error('A recipient is required');
 
 	const note: ForwardNote = { text: input.text, html: input.html };
 	const { subject, text, html } = buildForwardedMessages(ordered, { note });
-	const identityTarget = ordered[ordered.length - 1];
 	const fromAddress = input.fromAddressId
 		? undefined
 		: await resolveReplyFromAddress(env.DB, user, identityTarget);
