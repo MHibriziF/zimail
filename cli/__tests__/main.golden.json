@@ -1,0 +1,562 @@
+{
+	"no arguments shows help": {
+		"code": 0,
+		"stdout": "quickinbox — operate a Quickinbox instance from the terminal\n\nUsage:\n  quickinbox login --url <https://mail.example.com> --token <qi_live_…>\n  quickinbox logout\n  quickinbox whoami\n\nMail:\n  quickinbox inbox [--page N] [--unread] [--domain ID]\n  quickinbox search <query> [--view inbox|sent|drafts|starred|trash]\n  quickinbox read <thread-or-message-id>\n  quickinbox send --to <addr> --subject <text> [--body <text>] [--from <address-id>]\n  quickinbox reply <id> [--body <text>]\n  quickinbox attachments <id>\n  quickinbox download <email-id> <attachment-id> [--out file]\n\nAdmin:\n  quickinbox users list\n  quickinbox users create --name <name> --local <part> --domain <id> --password <pw>\n  quickinbox users delete <id>\n  quickinbox users passwd <id-or-email> --password <pw>\n  quickinbox domains list\n  quickinbox domains connect <id>\n  quickinbox domains disconnect <id>\n  quickinbox addresses list [--all]\n  quickinbox addresses create --local <part> --domain <id> [--user <id>]\n  quickinbox unrouted\n\nMCP:\n  quickinbox mcp\n\nAuth is a Settings → API keys bearer token. QUICKINBOX_URL and QUICKINBOX_TOKEN\noverride the saved config (QUICKMAIL_URL / QUICKMAIL_TOKEN still work).\nThe quickmail command is an alias for quickinbox. Use --json on mail/admin\ncommands for raw output.\n\n",
+		"stderr": "",
+		"requests": []
+	},
+	"--help": {
+		"code": 0,
+		"stdout": "quickinbox — operate a Quickinbox instance from the terminal\n\nUsage:\n  quickinbox login --url <https://mail.example.com> --token <qi_live_…>\n  quickinbox logout\n  quickinbox whoami\n\nMail:\n  quickinbox inbox [--page N] [--unread] [--domain ID]\n  quickinbox search <query> [--view inbox|sent|drafts|starred|trash]\n  quickinbox read <thread-or-message-id>\n  quickinbox send --to <addr> --subject <text> [--body <text>] [--from <address-id>]\n  quickinbox reply <id> [--body <text>]\n  quickinbox attachments <id>\n  quickinbox download <email-id> <attachment-id> [--out file]\n\nAdmin:\n  quickinbox users list\n  quickinbox users create --name <name> --local <part> --domain <id> --password <pw>\n  quickinbox users delete <id>\n  quickinbox users passwd <id-or-email> --password <pw>\n  quickinbox domains list\n  quickinbox domains connect <id>\n  quickinbox domains disconnect <id>\n  quickinbox addresses list [--all]\n  quickinbox addresses create --local <part> --domain <id> [--user <id>]\n  quickinbox unrouted\n\nMCP:\n  quickinbox mcp\n\nAuth is a Settings → API keys bearer token. QUICKINBOX_URL and QUICKINBOX_TOKEN\noverride the saved config (QUICKMAIL_URL / QUICKMAIL_TOKEN still work).\nThe quickmail command is an alias for quickinbox. Use --json on mail/admin\ncommands for raw output.\n\n",
+		"stderr": "",
+		"requests": []
+	},
+	"-h": {
+		"code": 0,
+		"stdout": "quickinbox — operate a Quickinbox instance from the terminal\n\nUsage:\n  quickinbox login --url <https://mail.example.com> --token <qi_live_…>\n  quickinbox logout\n  quickinbox whoami\n\nMail:\n  quickinbox inbox [--page N] [--unread] [--domain ID]\n  quickinbox search <query> [--view inbox|sent|drafts|starred|trash]\n  quickinbox read <thread-or-message-id>\n  quickinbox send --to <addr> --subject <text> [--body <text>] [--from <address-id>]\n  quickinbox reply <id> [--body <text>]\n  quickinbox attachments <id>\n  quickinbox download <email-id> <attachment-id> [--out file]\n\nAdmin:\n  quickinbox users list\n  quickinbox users create --name <name> --local <part> --domain <id> --password <pw>\n  quickinbox users delete <id>\n  quickinbox users passwd <id-or-email> --password <pw>\n  quickinbox domains list\n  quickinbox domains connect <id>\n  quickinbox domains disconnect <id>\n  quickinbox addresses list [--all]\n  quickinbox addresses create --local <part> --domain <id> [--user <id>]\n  quickinbox unrouted\n\nMCP:\n  quickinbox mcp\n\nAuth is a Settings → API keys bearer token. QUICKINBOX_URL and QUICKINBOX_TOKEN\noverride the saved config (QUICKMAIL_URL / QUICKMAIL_TOKEN still work).\nThe quickmail command is an alias for quickinbox. Use --json on mail/admin\ncommands for raw output.\n\n",
+		"stderr": "",
+		"requests": []
+	},
+	"help command": {
+		"code": 0,
+		"stdout": "quickinbox — operate a Quickinbox instance from the terminal\n\nUsage:\n  quickinbox login --url <https://mail.example.com> --token <qi_live_…>\n  quickinbox logout\n  quickinbox whoami\n\nMail:\n  quickinbox inbox [--page N] [--unread] [--domain ID]\n  quickinbox search <query> [--view inbox|sent|drafts|starred|trash]\n  quickinbox read <thread-or-message-id>\n  quickinbox send --to <addr> --subject <text> [--body <text>] [--from <address-id>]\n  quickinbox reply <id> [--body <text>]\n  quickinbox attachments <id>\n  quickinbox download <email-id> <attachment-id> [--out file]\n\nAdmin:\n  quickinbox users list\n  quickinbox users create --name <name> --local <part> --domain <id> --password <pw>\n  quickinbox users delete <id>\n  quickinbox users passwd <id-or-email> --password <pw>\n  quickinbox domains list\n  quickinbox domains connect <id>\n  quickinbox domains disconnect <id>\n  quickinbox addresses list [--all]\n  quickinbox addresses create --local <part> --domain <id> [--user <id>]\n  quickinbox unrouted\n\nMCP:\n  quickinbox mcp\n\nAuth is a Settings → API keys bearer token. QUICKINBOX_URL and QUICKINBOX_TOKEN\noverride the saved config (QUICKMAIL_URL / QUICKMAIL_TOKEN still work).\nThe quickmail command is an alias for quickinbox. Use --json on mail/admin\ncommands for raw output.\n\n",
+		"stderr": "",
+		"requests": []
+	},
+	"unknown command": {
+		"code": 1,
+		"stdout": "",
+		"stderr": "Unknown command \"nope\". Run quickinbox --help.\n",
+		"requests": []
+	},
+	"server error": {
+		"code": 1,
+		"stdout": "",
+		"stderr": "401 Invalid API key\n",
+		"requests": [
+			{
+				"method": "GET",
+				"url": "/api/auth/me"
+			}
+		]
+	},
+	"whoami": {
+		"code": 0,
+		"stdout": "Ana <ana@example.com>  admin\n",
+		"stderr": "",
+		"requests": [
+			{
+				"method": "GET",
+				"url": "/api/auth/me"
+			}
+		]
+	},
+	"whoami --json": {
+		"code": 0,
+		"stdout": "{\n  \"id\": \"u1\",\n  \"name\": \"Ana\",\n  \"email\": \"ana@example.com\",\n  \"is_admin\": true\n}\n",
+		"stderr": "",
+		"requests": [
+			{
+				"method": "GET",
+				"url": "/api/auth/me"
+			}
+		]
+	},
+	"inbox": {
+		"code": 0,
+		"stdout": "* t1  me, ben@example.com\n  Lunch  — Are we still on?\n\n1 conversation  page 1/1\n",
+		"stderr": "",
+		"requests": [
+			{
+				"method": "GET",
+				"url": "/api/mail?view=inbox"
+			}
+		]
+	},
+	"list alias with filters": {
+		"code": 0,
+		"stdout": "* t1  me, ben@example.com\n  Lunch  — Are we still on?\n\n1 conversation  page 1/1\n",
+		"stderr": "",
+		"requests": [
+			{
+				"method": "GET",
+				"url": "/api/mail?view=inbox&page=2&unread=1&domain=d1"
+			}
+		]
+	},
+	"inbox inline flag value": {
+		"code": 0,
+		"stdout": "* t1  me, ben@example.com\n  Lunch  — Are we still on?\n\n1 conversation  page 1/1\n",
+		"stderr": "",
+		"requests": [
+			{
+				"method": "GET",
+				"url": "/api/mail?view=inbox&page=3"
+			}
+		]
+	},
+	"inbox --json": {
+		"code": 0,
+		"stdout": "{\n  \"threads\": [\n    {\n      \"thread_id\": \"t1\",\n      \"subject\": \"Lunch\",\n      \"preview\": \"Are we still on?\",\n      \"is_read\": false,\n      \"participants\": [\n        {\n          \"self\": true,\n          \"label\": \"Ana\",\n          \"address\": \"ana@example.com\"\n        },\n        {\n          \"self\": false,\n          \"label\": \"\",\n          \"address\": \"ben@example.com\"\n        }\n      ]\n    }\n  ],\n  \"total\": 1,\n  \"page\": 1,\n  \"pageCount\": 1\n}\n",
+		"stderr": "",
+		"requests": [
+			{
+				"method": "GET",
+				"url": "/api/mail?view=inbox"
+			}
+		]
+	},
+	"search without query": {
+		"code": 1,
+		"stdout": "",
+		"stderr": "search requires a query\n",
+		"requests": []
+	},
+	"search with view": {
+		"code": 0,
+		"stdout": "* t1  me, ben@example.com\n  Lunch  — Are we still on?\n\n1 conversation  page 1/1\n",
+		"stderr": "",
+		"requests": [
+			{
+				"method": "GET",
+				"url": "/api/mail?view=sent&q=lunch"
+			}
+		]
+	},
+	"search -q alias": {
+		"code": 0,
+		"stdout": "* t1  me, ben@example.com\n  Lunch  — Are we still on?\n\n1 conversation  page 1/1\n",
+		"stderr": "",
+		"requests": [
+			{
+				"method": "GET",
+				"url": "/api/mail?view=inbox&q=lunch"
+			}
+		]
+	},
+	"search after --": {
+		"code": 0,
+		"stdout": "* t1  me, ben@example.com\n  Lunch  — Are we still on?\n\n1 conversation  page 1/1\n",
+		"stderr": "",
+		"requests": [
+			{
+				"method": "GET",
+				"url": "/api/mail?view=inbox&q=--literal"
+			}
+		]
+	},
+	"search bad view": {
+		"code": 1,
+		"stdout": "",
+		"stderr": "view must be inbox, sent, drafts, starred, or trash\n",
+		"requests": []
+	},
+	"read without id": {
+		"code": 1,
+		"stdout": "",
+		"stderr": "read requires a thread or message id\n",
+		"requests": []
+	},
+	"read": {
+		"code": 0,
+		"stdout": "Lunch\n\n--- ben@example.com → ana@example.com  2026-12-01 10:00:00\nAre we still on?\n  attachment att1  menu.pdf\n\n--- ana@example.com → ben@example.com  2026-12-01 11:00:00\n(no text body)\n",
+		"stderr": "",
+		"requests": [
+			{
+				"method": "GET",
+				"url": "/api/mail/t1"
+			}
+		]
+	},
+	"thread alias --json": {
+		"code": 0,
+		"stdout": "{\n  \"threadId\": \"t1\",\n  \"subject\": \"Lunch\",\n  \"messages\": [\n    {\n      \"id\": \"e1\",\n      \"from_addr\": \"ben@example.com\",\n      \"to_addr\": \"ana@example.com\",\n      \"created_at\": \"2026-12-01 10:00:00\",\n      \"body_text\": \" Are we still on? \\n\",\n      \"attachments\": [\n        {\n          \"id\": \"att1\",\n          \"filename\": \"menu.pdf\",\n          \"size_bytes\": 1200\n        }\n      ]\n    },\n    {\n      \"id\": \"e2\",\n      \"from_addr\": \"ana@example.com\",\n      \"to_addr\": \"ben@example.com\",\n      \"created_at\": \"2026-12-01 11:00:00\",\n      \"body_text\": null,\n      \"attachments\": []\n    }\n  ]\n}\n",
+		"stderr": "",
+		"requests": [
+			{
+				"method": "GET",
+				"url": "/api/mail/t1"
+			}
+		]
+	},
+	"send without fields": {
+		"code": 1,
+		"stdout": "",
+		"stderr": "send requires --to, --subject, and --body (or stdin)\n",
+		"requests": []
+	},
+	"send": {
+		"code": 0,
+		"stdout": "Sent sent1\n",
+		"stderr": "",
+		"requests": [
+			{
+				"method": "POST",
+				"url": "/api/mail",
+				"body": {
+					"to": "ben@example.com",
+					"subject": "Hi",
+					"text": "Hello",
+					"cc": "cy@example.com",
+					"fromAddressId": "a1"
+				}
+			}
+		]
+	},
+	"send --json": {
+		"code": 0,
+		"stdout": "{\n  \"id\": \"sent1\"\n}\n",
+		"stderr": "",
+		"requests": [
+			{
+				"method": "POST",
+				"url": "/api/mail",
+				"body": {
+					"to": "ben@example.com",
+					"subject": "Hi",
+					"text": "Hello"
+				}
+			}
+		]
+	},
+	"reply without body": {
+		"code": 1,
+		"stdout": "",
+		"stderr": "reply requires an id and --body (or stdin)\n",
+		"requests": []
+	},
+	"reply": {
+		"code": 0,
+		"stdout": "Sent reply1\n",
+		"stderr": "",
+		"requests": [
+			{
+				"method": "POST",
+				"url": "/api/mail/e1",
+				"body": {
+					"text": "Sounds good"
+				}
+			}
+		]
+	},
+	"attachments without id": {
+		"code": 1,
+		"stdout": "",
+		"stderr": "attachments requires a thread or message id\n",
+		"requests": []
+	},
+	"attachments": {
+		"code": 0,
+		"stdout": "e1  att1  menu.pdf  1200B\n",
+		"stderr": "",
+		"requests": [
+			{
+				"method": "GET",
+				"url": "/api/mail/t1"
+			}
+		]
+	},
+	"attachments none": {
+		"code": 0,
+		"stdout": "No attachments.\n",
+		"stderr": "",
+		"requests": [
+			{
+				"method": "GET",
+				"url": "/api/mail/empty"
+			}
+		]
+	},
+	"attachments --json": {
+		"code": 0,
+		"stdout": "[\n  {\n    \"email_id\": \"e1\",\n    \"id\": \"att1\",\n    \"filename\": \"menu.pdf\",\n    \"size_bytes\": 1200\n  }\n]\n",
+		"stderr": "",
+		"requests": [
+			{
+				"method": "GET",
+				"url": "/api/mail/t1"
+			}
+		]
+	},
+	"download without ids": {
+		"code": 1,
+		"stdout": "",
+		"stderr": "download requires <email-id> <attachment-id>\n",
+		"requests": []
+	},
+	"users without subcommand": {
+		"code": 1,
+		"stdout": "",
+		"stderr": "users commands: list, create, delete, passwd\n",
+		"requests": []
+	},
+	"users list": {
+		"code": 0,
+		"stdout": "u1  Ana  ana@example.com  admin\n  ana@example.com\nu2  Ben  ben@example.com\n",
+		"stderr": "",
+		"requests": [
+			{
+				"method": "GET",
+				"url": "/api/admin/users"
+			}
+		]
+	},
+	"users list --json": {
+		"code": 0,
+		"stdout": "{\n  \"users\": [\n    {\n      \"id\": \"u1\",\n      \"name\": \"Ana\",\n      \"email\": \"ana@example.com\",\n      \"is_admin\": true\n    },\n    {\n      \"id\": \"u2\",\n      \"name\": \"Ben\",\n      \"email\": \"ben@example.com\",\n      \"is_admin\": false\n    }\n  ],\n  \"addresses\": [\n    {\n      \"id\": \"a1\",\n      \"address\": \"ana@example.com\",\n      \"user_id\": \"u1\",\n      \"is_default\": true\n    }\n  ]\n}\n",
+		"stderr": "",
+		"requests": [
+			{
+				"method": "GET",
+				"url": "/api/admin/users"
+			}
+		]
+	},
+	"users create missing fields": {
+		"code": 1,
+		"stdout": "",
+		"stderr": "users create requires --name, --local, --domain, and --password\n",
+		"requests": []
+	},
+	"users create": {
+		"code": 0,
+		"stdout": "Created cy@example.com (u3)\n",
+		"stderr": "",
+		"requests": [
+			{
+				"method": "POST",
+				"url": "/api/admin/users",
+				"body": {
+					"name": "Cy",
+					"localPart": "cy",
+					"domainId": "d1",
+					"password": "pw12345678"
+				}
+			}
+		]
+	},
+	"users delete without id": {
+		"code": 1,
+		"stdout": "",
+		"stderr": "users delete requires a user id\n",
+		"requests": []
+	},
+	"users delete": {
+		"code": 0,
+		"stdout": "Deleted u2\n",
+		"stderr": "",
+		"requests": [
+			{
+				"method": "DELETE",
+				"url": "/api/admin/users/u2"
+			}
+		]
+	},
+	"users passwd by email": {
+		"code": 0,
+		"stdout": "Password reset for BEN@example.com\n",
+		"stderr": "",
+		"requests": [
+			{
+				"method": "GET",
+				"url": "/api/admin/users"
+			},
+			{
+				"method": "PATCH",
+				"url": "/api/admin/users/u2",
+				"body": {
+					"password": "pw12345678"
+				}
+			}
+		]
+	},
+	"users password by id": {
+		"code": 0,
+		"stdout": "Password reset for u2\n",
+		"stderr": "",
+		"requests": [
+			{
+				"method": "PATCH",
+				"url": "/api/admin/users/u2",
+				"body": {
+					"password": "pw12345678"
+				}
+			}
+		]
+	},
+	"users passwd unknown email": {
+		"code": 1,
+		"stdout": "",
+		"stderr": "No user with email zed@example.com\n",
+		"requests": [
+			{
+				"method": "GET",
+				"url": "/api/admin/users"
+			}
+		]
+	},
+	"users passwd without password": {
+		"code": 1,
+		"stdout": "",
+		"stderr": "users passwd requires <id-or-email> and --password\n",
+		"requests": []
+	},
+	"domains list": {
+		"code": 0,
+		"stdout": "Connected\n  d1  example.com  verified  send=true receive=false\nAvailable\n  d1  example.com  connected\n  d2  example.org\n",
+		"stderr": "",
+		"requests": [
+			{
+				"method": "GET",
+				"url": "/api/domains"
+			}
+		]
+	},
+	"domains list --json": {
+		"code": 0,
+		"stdout": "{\n  \"connected\": [\n    {\n      \"id\": \"d1\",\n      \"name\": \"example.com\",\n      \"status\": \"verified\",\n      \"sending_enabled\": true,\n      \"receiving_enabled\": false\n    }\n  ],\n  \"available\": [\n    {\n      \"id\": \"d1\",\n      \"name\": \"example.com\",\n      \"connected\": true\n    },\n    {\n      \"id\": \"d2\",\n      \"name\": \"example.org\",\n      \"connected\": false\n    }\n  ]\n}\n",
+		"stderr": "",
+		"requests": [
+			{
+				"method": "GET",
+				"url": "/api/domains"
+			}
+		]
+	},
+	"domains connect": {
+		"code": 0,
+		"stdout": "Connected d2\n",
+		"stderr": "",
+		"requests": [
+			{
+				"method": "POST",
+				"url": "/api/domains",
+				"body": {
+					"domainId": "d2"
+				}
+			}
+		]
+	},
+	"domains connect without id": {
+		"code": 1,
+		"stdout": "",
+		"stderr": "domains connect requires a domain id\n",
+		"requests": []
+	},
+	"domains disconnect": {
+		"code": 0,
+		"stdout": "Disconnected d1\n",
+		"stderr": "",
+		"requests": [
+			{
+				"method": "DELETE",
+				"url": "/api/domains/d1"
+			}
+		]
+	},
+	"domains disconnect without id": {
+		"code": 1,
+		"stdout": "",
+		"stderr": "domains disconnect requires a domain id\n",
+		"requests": []
+	},
+	"domains unknown": {
+		"code": 1,
+		"stdout": "",
+		"stderr": "domains commands: list, connect, disconnect\n",
+		"requests": []
+	},
+	"addresses list": {
+		"code": 0,
+		"stdout": "a1  ana@example.com  default  u1\na2  hi@example.com  u1\n",
+		"stderr": "",
+		"requests": [
+			{
+				"method": "GET",
+				"url": "/api/addresses"
+			}
+		]
+	},
+	"addresses list --all": {
+		"code": 0,
+		"stdout": "a1  ana@example.com  default  u1\na2  hi@example.com  u1\n",
+		"stderr": "",
+		"requests": [
+			{
+				"method": "GET",
+				"url": "/api/addresses?all=1"
+			}
+		]
+	},
+	"addresses create": {
+		"code": 0,
+		"stdout": "Created new@example.com\n",
+		"stderr": "",
+		"requests": [
+			{
+				"method": "POST",
+				"url": "/api/addresses",
+				"body": {
+					"localPart": "new",
+					"domainId": "d1",
+					"userId": "u2"
+				}
+			}
+		]
+	},
+	"addresses create --json": {
+		"code": 0,
+		"stdout": "{\n  \"id\": \"a3\",\n  \"address\": \"new@example.com\",\n  \"user_id\": \"u1\",\n  \"is_default\": true\n}\n",
+		"stderr": "",
+		"requests": [
+			{
+				"method": "POST",
+				"url": "/api/addresses",
+				"body": {
+					"localPart": "new",
+					"domainId": "d1"
+				}
+			}
+		]
+	},
+	"addresses create missing": {
+		"code": 1,
+		"stdout": "",
+		"stderr": "addresses create requires --local and --domain\n",
+		"requests": []
+	},
+	"addresses unknown": {
+		"code": 1,
+		"stdout": "",
+		"stderr": "addresses commands: list, create\n",
+		"requests": []
+	},
+	"unrouted": {
+		"code": 0,
+		"stdout": "2026-12-01 09:00:00  x@spam.test → nobody@example.com\n  (no subject)  — no address\n",
+		"stderr": "",
+		"requests": [
+			{
+				"method": "GET",
+				"url": "/api/admin/unrouted?limit=50"
+			}
+		]
+	},
+	"unrouted --limit --json": {
+		"code": 0,
+		"stdout": "[\n  {\n    \"created_at\": \"2026-12-01 09:00:00\",\n    \"from_addr\": \"x@spam.test\",\n    \"to_addr\": \"nobody@example.com\",\n    \"subject\": null,\n    \"reason\": \"no address\"\n  }\n]\n",
+		"stderr": "",
+		"requests": [
+			{
+				"method": "GET",
+				"url": "/api/admin/unrouted?limit=5"
+			}
+		]
+	},
+	"login without url": {
+		"code": 1,
+		"stdout": "",
+		"stderr": "login requires --url\n",
+		"requests": []
+	}
+}

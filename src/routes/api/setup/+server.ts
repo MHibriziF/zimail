@@ -1,12 +1,7 @@
 import { json, type RequestHandler } from '@sveltejs/kit';
 import { getAuthService, sessionCookieOptions, SESSION_COOKIE } from '$lib/server/auth';
 import { SESSION_DAYS } from '$lib/server/constants';
-import {
-	ConfigError,
-	safeEmailProviderKind,
-	hasProviderConfigured,
-	ProviderError
-} from '$lib/server/context';
+import { safeEmailProviderKind, hasProviderConfigured } from '$lib/server/context';
 import { getDomainsService } from '$lib/server/domains';
 
 export const GET: RequestHandler = async ({ platform }) => {
@@ -83,13 +78,7 @@ export const POST: RequestHandler = async ({ request, cookies, platform }) => {
 
 		return json({ ok: true, email: address, signedIn: Boolean(session) });
 	} catch (error) {
-		const message =
-			error instanceof ConfigError || error instanceof ProviderError
-				? error.message
-				: error instanceof Error
-					? error.message
-					: 'Setup failed';
-
+		const message = error instanceof Error ? error.message : 'Setup failed';
 		return json({ error: message }, { status: 400 });
 	}
 };

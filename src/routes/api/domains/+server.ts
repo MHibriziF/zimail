@@ -9,6 +9,12 @@ import {
 } from '$lib/server/context';
 import { getDomainsService } from '$lib/server/domains';
 
+/** The provider turning the request down is a 400; it failing, or anything else, is a 502. */
+function listFailureStatus(error: unknown): number {
+	if (!(error instanceof ProviderError)) return 502;
+	return error.status >= 500 ? 502 : 400;
+}
+
 /**
  * GET  — every domain the configured provider can reach, flagged with
  *        whether it is already connected to this dashboard.
@@ -69,7 +75,7 @@ export const GET: RequestHandler = async ({ locals, platform, url }) => {
 				providerKind,
 				error: providerLoadError(providerKind, error)
 			},
-			{ status: error instanceof ProviderError ? (error.status >= 500 ? 502 : 400) : 502 }
+			{ status: listFailureStatus(error) }
 		);
 	}
 };
