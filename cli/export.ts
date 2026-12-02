@@ -106,9 +106,11 @@ export function labelFileName(label: string): string {
 	const clean = label
 		.replaceAll(/[\\/:*?"<>|\u0000-\u001f]/g, '_')
 		.trim()
-		.replace(/^\.+/, '')
-		.replace(/[. ]+$/, '');
-	return `${clean || 'label'}.mbox`;
+		.replace(/^\.+/, '');
+	// Windows drops trailing dots and spaces from a name, so the file would land under another one.
+	let end = clean.length;
+	while (end > 0 && (clean[end - 1] === '.' || clean[end - 1] === ' ')) end -= 1;
+	return `${clean.slice(0, end) || 'label'}.mbox`;
 }
 
 export type ExportSummary = { dir: string; messages: number; files: Record<string, number> };
