@@ -233,6 +233,39 @@ export type ThreadMessage = {
 	attachments: EmailAttachmentMeta[];
 };
 
+/** One message with everything an MBOX export needs to rebuild it and file it in a folder. */
+export type ExportMessage = {
+	id: string;
+	conversation_id: string;
+	direction: 'inbound' | 'outbound';
+	from_addr: string;
+	from_name: string | null;
+	to_addr: string;
+	cc_addr: string | null;
+	bcc_addr: string | null;
+	subject: string;
+	body_text: string | null;
+	body_html: string | null;
+	message_id: string | null;
+	in_reply_to: string | null;
+	references_header: string | null;
+	status: MailStatus | null;
+	is_read: boolean;
+	is_starred: boolean;
+	archived_at: string | null;
+	deleted_at: string | null;
+	spam_at: string | null;
+	created_at: string;
+	labels: string[];
+	attachments: EmailAttachmentMeta[];
+};
+
+export type ExportPage = {
+	messages: ExportMessage[];
+	/** Pass back as `?cursor=` for the next page; `null` once every message has been read. */
+	next: string | null;
+};
+
 export type AttachmentDisposition = 'attachment' | 'inline';
 
 export type EmailAttachmentMeta = {

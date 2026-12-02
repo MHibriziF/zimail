@@ -46,6 +46,7 @@ const CASES: Case[] = [
 	{ name: 'attachments none', args: ['attachments', 'empty'] },
 	{ name: 'attachments --json', args: ['attachments', 't1', '--json'] },
 	{ name: 'download without ids', args: ['download', 'e1'] },
+	{ name: 'export without a directory', args: ['export'] },
 	{ name: 'users without subcommand', args: ['users'] },
 	{ name: 'users list', args: ['users', 'list'] },
 	{ name: 'users list --json', args: ['users', 'list', '--json'] },
@@ -114,6 +115,17 @@ describe('quickinbox CLI', () => {
 		assert.equal(result.code, 0);
 		assert.equal(result.stdout.trim(), out);
 		assert.equal(readFileSync(out, 'utf8'), 'PDFDATA');
+	});
+
+	test('export writes MBOX files and lists them', async () => {
+		const out = join(scratch, 'export');
+		const result = await instance.run(['export', out]);
+		assert.equal(result.code, 0);
+		assert.equal(result.stdout, 'Inbox.mbox  1\nLabels/Food.mbox  1\nExported 1 message to ' + out + '\n');
+		assert.ok(readFileSync(join(out, 'Inbox.mbox'), 'utf8').includes('filename="menu.pdf"'));
+
+		const again = await instance.run(['export', join(scratch, 'export-json'), '--json']);
+		assert.deepEqual(JSON.parse(again.stdout).files, { 'Inbox.mbox': 1, 'Labels/Food.mbox': 1 });
 	});
 
 	test('login saves the config and logout removes it', async () => {

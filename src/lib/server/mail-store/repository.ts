@@ -8,6 +8,7 @@ import type {
 	DeliveryStatus,
 	EmailAttachmentMeta,
 	EmailRow,
+	ExportMessage,
 	MailboxCounts,
 	MailboxView,
 	MailStatus,
@@ -279,6 +280,11 @@ export type NewDraftRow = {
 	addressId: string | null;
 };
 
+/** Where an export page left off: the last message's `created_at`, and its rowid to break ties. */
+export type ExportCursor = { createdAt: string; rowid: number };
+
+export type ExportRowsPage = { messages: ExportMessage[]; next: ExportCursor | null };
+
 /**
  * Raw D1 (+ R2, for the permanent-delete methods) access for the `emails`
  * table — thin wrappers and view→SQL translation, no business rules. See
@@ -338,10 +344,28 @@ export type MailStoreRepository = {
 
 	listForwardThreadMessages(userId: string, threadId: string): Promise<EmailRow[]>;
 	listThreadMessages(userId: string, threadId: string, includeDeleted: boolean): Promise<ThreadMessage[]>;
+	/** Every message the user has, drafts and trash included, newest first: a page at a time after `after`. */
+	listExportRows(userId: string, after: ExportCursor | null, limit: number): Promise<ExportRowsPage>;
 	markThreadRead(userId: string, threadId: string): Promise<number>;
 };
 
 export function createD1MailStoreRepository(db: D1Database): MailStoreRepository {
+	async function attachmentsFor(emailIds: string[]): Promise<EmailAttachmentMeta[]> {
+		if (emailIds.length === 0) return [];
+		const placeholders = emailIds.map(() => '?').join(', ');
+		const { results } = await db
+			.prepare(
+				`SELECT id, email_id, filename, content_type, size_bytes,
+				        content_disposition, content_id, created_at
+				 FROM email_attachments
+				 WHERE email_id IN (${placeholders})
+				 ORDER BY created_at ASC`
+			)
+			.bind(...emailIds)
+			.all<EmailAttachmentMeta>();
+		return results;
+	}
+
 	return {
 		async getUserIdByEmail(email) {
 			const row = await db
@@ -864,17 +888,7 @@ export function createD1MailStoreRepository(db: D1Database): MailStoreRepository
 
 			if (results.length === 0) return [];
 
-			const placeholders = results.map(() => '?').join(', ');
-			const { results: files } = await db
-				.prepare(
-					`SELECT id, email_id, filename, content_type, size_bytes,
-					        content_disposition, content_id, created_at
-					 FROM email_attachments
-					 WHERE email_id IN (${placeholders})
-					 ORDER BY created_at ASC`
-				)
-				.bind(...results.map((message) => message.id))
-				.all<EmailAttachmentMeta>();
+			const files = await attachmentsFor(results.map((message) => message.id));
 
 			return results.map((message) => ({
 				...message,
@@ -882,6 +896,49 @@ export function createD1MailStoreRepository(db: D1Database): MailStoreRepository
 				is_starred: message.is_starred === 1,
 				attachments: files.filter((file) => file.email_id === message.id)
 			}));
+		},
+
+		async listExportRows(userId, after, limit) {
+			type Row = Omit<ExportMessage, 'labels' | 'attachments' | 'is_read' | 'is_starred'> & {
+				row_id: number;
+				is_read: number;
+				is_starred: number;
+			};
+
+			// Newest first with ties broken by rowid ascending: the order idx_emails_user_created
+			// already holds, so each page is an index range rather than a sort of the whole mailbox.
+			const page = after
+				? 'AND e.created_at <= ? AND (e.created_at < ? OR e.rowid > ?)'
+				: '';
+			const { results } = await db
+				.prepare(
+					`SELECT e.rowid AS row_id, e.id, COALESCE(e.thread_id, e.id) AS conversation_id,
+					        e.direction, e.from_addr, e.from_name, e.to_addr, e.cc_addr, e.bcc_addr,
+					        e.subject, e.body_text, e.body_html, e.message_id, e.in_reply_to,
+					        e.references_header, e.status, e.is_read, e.is_starred, e.archived_at,
+					        e.deleted_at, e.spam_at, e.created_at
+					 FROM emails e
+					 WHERE e.user_id = ? ${page}
+					 ORDER BY e.created_at DESC, e.rowid ASC
+					 LIMIT ?`
+				)
+				.bind(userId, ...(after ? [after.createdAt, after.createdAt, after.rowid] : []), limit + 1)
+				.all<Row>();
+
+			const rows = results.slice(0, limit);
+			const last = rows.at(-1);
+			const files = await attachmentsFor(rows.map((row) => row.id));
+
+			return {
+				messages: rows.map(({ row_id: _rowId, ...row }) => ({
+					...row,
+					is_read: row.is_read === 1,
+					is_starred: row.is_starred === 1,
+					labels: [],
+					attachments: files.filter((file) => file.email_id === row.id)
+				})),
+				next: results.length > limit && last ? { createdAt: last.created_at, rowid: last.row_id } : null
+			};
 		},
 
 		async markThreadRead(userId, threadId) {

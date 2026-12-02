@@ -680,6 +680,19 @@ The same credentials drive an MCP server for Claude, Cursor, and other agents:
 Tools: `list_threads`, `get_thread`, `search_mail`, `send_message`, `reply`,
 `list_attachments`.
 
+### Taking your mail with you
+
+```bash
+quickinbox export ~/zimail-export
+```
+
+writes every folder (Inbox, Sent, Archive, Spam, Trash, Drafts) and every label
+as an MBOX file, which Thunderbird, Apple Mail and most mail apps can import.
+Read and starred are kept. Zimail stores each message's parts rather than the
+message exactly as it arrived, so the export rebuilds them: `Received` and DKIM
+headers are not included, and `Date` is when Zimail received the message. A key
+with `mail:read` is enough, and nothing is marked read.
+
 ## How inbound routing works
 
 Both providers accept every address on a connected domain. The app then routes:

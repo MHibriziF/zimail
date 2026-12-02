@@ -187,6 +187,14 @@ download "$RAW/cli/config.ts" "$CLI_DIR/config.ts"
 ok "config.ts"
 download "$RAW/cli/mcp.ts" "$CLI_DIR/mcp.ts"
 ok "mcp.ts"
+download "$RAW/cli/export.ts" "$CLI_DIR/export.ts"
+ok "export.ts"
+# The export rebuilds messages with the app's own MIME builder; it sits where
+# cli/export.ts's relative import expects it.
+MIME_DIR="$HOME/.quickinbox/src/lib/server/providers/smtp"
+mkdir -p "$MIME_DIR"
+download "$RAW/src/lib/server/providers/smtp/mime.ts" "$MIME_DIR/mime.ts"
+ok "mime.ts"
 download "$RAW/cli/package.json" "$CLI_DIR/package.json"
 ok "package.json"
 

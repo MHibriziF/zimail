@@ -50,6 +50,40 @@ export type ThreadMessage = {
 	}[];
 };
 
+/** One message from `/api/mail/export`, with what's needed to rebuild it and file it. */
+export type ExportMessage = {
+	id: string;
+	conversation_id: string;
+	direction: 'inbound' | 'outbound';
+	from_addr: string;
+	from_name: string | null;
+	to_addr: string;
+	cc_addr: string | null;
+	bcc_addr: string | null;
+	subject: string;
+	body_text: string | null;
+	body_html: string | null;
+	message_id: string | null;
+	in_reply_to: string | null;
+	references_header: string | null;
+	status: string | null;
+	is_read: boolean;
+	is_starred: boolean;
+	archived_at: string | null;
+	deleted_at: string | null;
+	spam_at: string | null;
+	created_at: string;
+	labels: string[];
+	attachments: {
+		id: string;
+		filename: string;
+		content_type: string;
+		size_bytes: number;
+		content_disposition: 'attachment' | 'inline' | null;
+		content_id: string | null;
+	}[];
+};
+
 export type MailboxPage = {
 	threads: ThreadSummary[];
 	total: number;
@@ -154,6 +188,11 @@ export class QuickInboxClient {
 
 	async getThread(id: string): Promise<{ threadId: string; subject: string; messages: ThreadMessage[] }> {
 		return this.request(`/api/mail/${encodeURIComponent(id)}`);
+	}
+
+	async exportPage(cursor: string | null): Promise<{ messages: ExportMessage[]; next: string | null }> {
+		const suffix = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
+		return this.request(`/api/mail/export${suffix}`);
 	}
 
 	async sendMessage(input: {
