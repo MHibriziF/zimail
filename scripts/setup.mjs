@@ -390,12 +390,15 @@ function setRoutes(source, hostname) {
 	return source.replace(/("workers_dev": true,\n)/, `$1\n${block}`);
 }
 
+/** The env file as it stands, else the example to start from, else nothing. */
+function readEnvFile(file, fromExample) {
+	if (existsSync(file)) return readFileSync(file, 'utf8');
+	if (fromExample && existsSync(devVarsExample)) return readFileSync(devVarsExample, 'utf8');
+	return '';
+}
+
 function upsertEnvFile(file, updates, { fromExample = false } = {}) {
-	let text = existsSync(file)
-		? readFileSync(file, 'utf8')
-		: fromExample && existsSync(devVarsExample)
-			? readFileSync(devVarsExample, 'utf8')
-			: '';
+	let text = readEnvFile(file, fromExample);
 
 	for (const [key, value] of Object.entries(updates)) {
 		if (value == null) continue;

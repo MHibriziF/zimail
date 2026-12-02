@@ -1,5 +1,5 @@
 import { writeFile } from 'node:fs/promises';
-import { stdin as stdinStream } from 'node:process';
+import { stdin as processStdin } from 'node:process';
 import {
 	QuickInboxClient,
 	QuickInboxError,
@@ -48,6 +48,13 @@ commands for raw output.
 
 type Flags = Record<string, string | boolean>;
 
+/** Where a message body comes from when there is no --body: piped input, unless it is a terminal. */
+type Input = AsyncIterable<Uint8Array | string> & { isTTY?: boolean };
+
+/** What a command gets: the words after its name, the flags, whether to print raw JSON, and stdin. */
+type Context = { sub: string | undefined; rest: string[]; flags: Flags; json: boolean; stdin: Input };
+type Command = (context: Context) => Promise<number>;
+
 function parseArgv(argv: string[]): { command: string[]; flags: Flags } {
 	const command: string[] = [];
 	const flags: Flags = {};
@@ -58,33 +65,32 @@ function parseArgv(argv: string[]): { command: string[]; flags: Flags } {
 			command.push(...argv.slice(i + 1));
 			break;
 		}
-		if (arg.startsWith('--')) {
-			const [rawKey, inline] = arg.slice(2).split('=', 2);
-			const key = alias(rawKey);
-			if (inline !== undefined) {
-				flags[key] = inline;
-			} else if (argv[i + 1] && !argv[i + 1].startsWith('-')) {
-				flags[key] = argv[i + 1];
-				i += 1;
-			} else {
-				flags[key] = true;
-			}
+		const flag = readFlag(arg, argv[i + 1]);
+		if (!flag) {
+			command.push(arg);
 			continue;
 		}
-		if (arg.startsWith('-') && arg.length === 2) {
-			const key = alias(arg.slice(1));
-			if (argv[i + 1] && !argv[i + 1].startsWith('-')) {
-				flags[key] = argv[i + 1];
-				i += 1;
-			} else {
-				flags[key] = true;
-			}
-			continue;
-		}
-		command.push(arg);
+		flags[flag.key] = flag.value;
+		if (flag.takesNext) i += 1;
 	}
 
 	return { command, flags };
+}
+
+/** `--key=value`, `--key value`, `-k value`, or a bare switch; `null` when `arg` is not a flag. */
+function readFlag(arg: string, next: string | undefined): { key: string; value: string | boolean; takesNext: boolean } | null {
+	let name: string;
+	if (arg.startsWith('--')) {
+		const [rawKey, inline] = arg.slice(2).split('=', 2);
+		if (inline !== undefined) return { key: alias(rawKey), value: inline, takesNext: false };
+		name = rawKey;
+	} else if (arg.startsWith('-') && arg.length === 2) {
+		name = arg.slice(1);
+	} else {
+		return null;
+	}
+	const takesNext = next !== undefined && next !== '' && !next.startsWith('-');
+	return { key: alias(name), value: takesNext ? next : true, takesNext };
 }
 
 function alias(key: string): string {
@@ -115,12 +121,12 @@ function flagBool(flags: Flags, key: string): boolean {
 	return flags[key] === true || flags[key] === '1' || flags[key] === 'true';
 }
 
-async function readBody(flags: Flags): Promise<string> {
+async function readBody(flags: Flags, stdin: Input): Promise<string> {
 	const inline = flagString(flags, 'body');
 	if (inline) return inline;
-	if (!stdinStream.isTTY) {
+	if (!stdin.isTTY) {
 		const chunks: Buffer[] = [];
-		for await (const chunk of stdinStream) chunks.push(Buffer.from(chunk));
+		for await (const chunk of stdin) chunks.push(Buffer.from(chunk));
 		return Buffer.concat(chunks).toString('utf8').trim();
 	}
 	return '';
@@ -128,6 +134,13 @@ async function readBody(flags: Flags): Promise<string> {
 
 function printJson(value: unknown): void {
 	console.log(JSON.stringify(value, null, 2));
+}
+
+/** Prints `value` as JSON with `--json`, or hands it to `print` for people. */
+function output<T>(json: boolean, value: T, print: (value: T) => void): number {
+	if (json) printJson(value);
+	else print(value);
+	return 0;
 }
 
 function printThreads(page: { threads: ThreadSummary[]; total: number; page: number; pageCount: number }): void {
@@ -175,332 +188,316 @@ function mailboxView(value: string | undefined): MailboxView {
 	}
 }
 
-async function run(argv: string[]): Promise<number> {
+function pageFlag(flags: Flags): number {
+	return Number(flagString(flags, 'page')) || 1;
+}
+
+async function login({ flags }: Context): Promise<number> {
+	const url = flagString(flags, 'url');
+	const token = flagString(flags, 'token') ?? envFlag('QUICKINBOX_TOKEN', 'QUICKMAIL_TOKEN');
+	if (!url) {
+		throw new Error('login requires --url');
+	}
+	if (!token) {
+		throw new Error('login requires --token or QUICKINBOX_TOKEN (create a key in Settings → API keys)');
+	}
+	const client = new QuickInboxClient(url, token);
+	const user = await client.whoami();
+	const path = await saveConfig({ url, token });
+	console.log(`Logged in as ${user.email} (${path})`);
+	return 0;
+}
+
+async function logout(): Promise<number> {
+	await clearConfig();
+	console.log('Logged out.');
+	return 0;
+}
+
+async function whoami({ json }: Context): Promise<number> {
+	const user = await (await clientFromConfig()).whoami();
+	return output(json, user, () => console.log(`${user.name} <${user.email}>${user.is_admin ? '  admin' : ''}`));
+}
+
+async function inbox({ flags, json }: Context): Promise<number> {
+	const page = await (await clientFromConfig()).listThreads({
+		view: 'inbox',
+		page: pageFlag(flags),
+		unread: flagBool(flags, 'unread'),
+		domain: flagString(flags, 'domain')
+	});
+	return output(json, page, printThreads);
+}
+
+async function search({ sub, rest, flags, json }: Context): Promise<number> {
+	const q = rest[0] ?? sub ?? flagString(flags, 'query');
+	if (!q) throw new Error('search requires a query');
+	const client = await clientFromConfig();
+	const page = await client.listThreads({ q, view: mailboxView(flagString(flags, 'view')), page: pageFlag(flags) });
+	return output(json, page, printThreads);
+}
+
+async function read({ sub: id, json }: Context): Promise<number> {
+	if (!id) throw new Error('read requires a thread or message id');
+	const thread = await (await clientFromConfig()).getThread(id);
+	return output(json, thread, () => {
+		console.log(thread.subject);
+		for (const message of thread.messages) {
+			console.log(`\n--- ${message.from_addr} → ${message.to_addr}  ${message.created_at}`);
+			console.log(message.body_text?.trim() || '(no text body)');
+			if (message.attachments.length > 0) {
+				console.log(
+					message.attachments.map((attachment) => `  attachment ${attachment.id}  ${attachment.filename}`).join('\n')
+				);
+			}
+		}
+	});
+}
+
+async function send({ flags, json, stdin }: Context): Promise<number> {
+	const to = flagString(flags, 'to');
+	const subject = flagString(flags, 'subject');
+	const text = await readBody(flags, stdin);
+	if (!to || !subject || !text) {
+		throw new Error('send requires --to, --subject, and --body (or stdin)');
+	}
+	const result = await (await clientFromConfig()).sendMessage({
+		to,
+		subject,
+		text,
+		cc: flagString(flags, 'cc'),
+		bcc: flagString(flags, 'bcc'),
+		fromAddressId: flagString(flags, 'from')
+	});
+	return output(json, result, () => console.log(`Sent ${result.id}`));
+}
+
+async function reply({ sub: id, flags, json, stdin }: Context): Promise<number> {
+	const text = await readBody(flags, stdin);
+	if (!id || !text) throw new Error('reply requires an id and --body (or stdin)');
+	const result = await (await clientFromConfig()).reply(id, { text });
+	return output(json, result, () => console.log(`Sent ${result.id}`));
+}
+
+async function attachments({ sub: id, json }: Context): Promise<number> {
+	if (!id) throw new Error('attachments requires a thread or message id');
+	const thread = await (await clientFromConfig()).getThread(id);
+	const rows = thread.messages.flatMap((message) =>
+		message.attachments.map((attachment) => ({ email_id: message.id, ...attachment }))
+	);
+	return output(json, rows, () => {
+		if (rows.length === 0) console.log('No attachments.');
+		for (const row of rows) console.log(`${row.email_id}  ${row.id}  ${row.filename}  ${row.size_bytes}B`);
+	});
+}
+
+async function download({ sub: emailId, rest, flags }: Context): Promise<number> {
+	const attachmentId = rest[0];
+	if (!emailId || !attachmentId) throw new Error('download requires <email-id> <attachment-id>');
+	const file = await (await clientFromConfig()).downloadAttachment(emailId, attachmentId);
+	const out = flagString(flags, 'out') ?? safeDownloadName(file.filename);
+	await writeFile(out, file.bytes);
+	console.log(out);
+	return 0;
+}
+
+async function unrouted({ flags, json }: Context): Promise<number> {
+	const items = await (await clientFromConfig()).listUnrouted(Number(flagString(flags, 'limit')) || 50);
+	return output(json, items, () => {
+		if (items.length === 0) console.log('No unrouted mail.');
+		for (const item of items) {
+			console.log(`${item.created_at}  ${item.from_addr} → ${item.to_addr}`);
+			console.log(`  ${item.subject ?? '(no subject)'}  — ${item.reason}`);
+		}
+	});
+}
+
+function isMissingMcp(error: unknown): boolean {
+	if (!(error instanceof Error)) return false;
+	const { message } = error;
+	return message.includes('Cannot find') && (message.includes('mcp') || message.includes('@modelcontextprotocol/sdk'));
+}
+
+async function mcp(): Promise<number> {
+	// Lazy-load MCP so mail commands never import @modelcontextprotocol/sdk.
+	let startMcpServer: typeof import('./mcp.ts').startMcpServer;
+	try {
+		({ startMcpServer } = await import('./mcp.ts'));
+	} catch (error) {
+		if (isMissingMcp(error)) {
+			throw new Error(
+				'MCP is not installed. Re-run: curl -fsSL https://raw.githubusercontent.com/MHibriziF/zimail/main/scripts/install.sh | sh'
+			);
+		}
+		throw error;
+	}
+	await startMcpServer();
+	return 0;
+}
+
+async function listUsers({ json }: Context): Promise<number> {
+	const data = await (await clientFromConfig()).listUsers();
+	return output(json, data, () => {
+		for (const user of data.users) {
+			const addrs = data.addresses
+				.filter((address) => address.user_id === user.id)
+				.map((address) => address.address)
+				.join(', ');
+			console.log(`${user.id}  ${user.name}  ${user.email}${user.is_admin ? '  admin' : ''}`);
+			if (addrs) console.log(`  ${addrs}`);
+		}
+	});
+}
+
+async function createUser({ flags, json }: Context): Promise<number> {
+	const name = flagString(flags, 'name');
+	const localPart = flagString(flags, 'local');
+	const domainId = flagString(flags, 'domain');
+	const password = flagString(flags, 'password');
+	if (!name || !localPart || !domainId || !password) {
+		throw new Error('users create requires --name, --local, --domain, and --password');
+	}
+	const created = await (await clientFromConfig()).createUser({ name, localPart, domainId, password });
+	return output(json, created, () => console.log(`Created ${created.user.email} (${created.user.id})`));
+}
+
+async function deleteUser({ rest }: Context): Promise<number> {
+	const id = rest[0];
+	if (!id) throw new Error('users delete requires a user id');
+	await (await clientFromConfig()).deleteUser(id);
+	console.log(`Deleted ${id}`);
+	return 0;
+}
+
+async function resetPassword({ rest, flags }: Context): Promise<number> {
+	const idOrEmail = rest[0];
+	const password = flagString(flags, 'password');
+	if (!idOrEmail || !password) throw new Error('users passwd requires <id-or-email> and --password');
+	const client = await clientFromConfig();
+	await client.resetPassword(await resolveUserId(client, idOrEmail), password);
+	console.log(`Password reset for ${idOrEmail}`);
+	return 0;
+}
+
+async function listDomains({ json }: Context): Promise<number> {
+	const data = await (await clientFromConfig()).listDomains();
+	return output(json, data, () => {
+		console.log('Connected');
+		for (const domain of data.connected) {
+			console.log(
+				`  ${domain.id}  ${domain.name}  ${domain.status}  send=${domain.sending_enabled} receive=${domain.receiving_enabled}`
+			);
+		}
+		if (data.available.length === 0) return;
+		console.log('Available');
+		for (const domain of data.available) {
+			console.log(`  ${domain.id}  ${domain.name}${domain.connected ? '  connected' : ''}`);
+		}
+	});
+}
+
+async function connectDomain({ rest }: Context): Promise<number> {
+	const id = rest[0];
+	if (!id) throw new Error('domains connect requires a domain id');
+	await (await clientFromConfig()).connectDomain(id);
+	console.log(`Connected ${id}`);
+	return 0;
+}
+
+async function disconnectDomain({ rest }: Context): Promise<number> {
+	const id = rest[0];
+	if (!id) throw new Error('domains disconnect requires a domain id');
+	await (await clientFromConfig()).disconnectDomain(id);
+	console.log(`Disconnected ${id}`);
+	return 0;
+}
+
+async function listAddresses({ flags, json }: Context): Promise<number> {
+	const addresses = await (await clientFromConfig()).listAddresses(flagBool(flags, 'all'));
+	return output(json, addresses, () => {
+		for (const address of addresses) {
+			console.log(`${address.id}  ${address.address}${address.is_default ? '  default' : ''}  ${address.user_id}`);
+		}
+	});
+}
+
+async function createAddress({ flags, json }: Context): Promise<number> {
+	const localPart = flagString(flags, 'local');
+	const domainId = flagString(flags, 'domain');
+	if (!localPart || !domainId) throw new Error('addresses create requires --local and --domain');
+	const address = await (await clientFromConfig()).createAddress({
+		localPart,
+		domainId,
+		userId: flagString(flags, 'user')
+	});
+	return output(json, address, () => console.log(`Created ${address.address}`));
+}
+
+/** Looks `name` up as the table's own key, so `toString` and friends are not commands. */
+function lookup(table: Record<string, Command>, name: string | undefined): Command | undefined {
+	return name !== undefined && Object.hasOwn(table, name) ? table[name] : undefined;
+}
+
+/** A command made of subcommands, which answers anything else with `usage`. */
+function group(table: Record<string, Command>, usage: string): Command {
+	return (context) => {
+		const command = lookup(table, context.sub);
+		if (!command) throw new Error(usage);
+		return command(context);
+	};
+}
+
+const COMMANDS: Record<string, Command> = {
+	login,
+	logout,
+	whoami,
+	inbox,
+	list: inbox,
+	search,
+	read,
+	thread: read,
+	send,
+	reply,
+	attachments,
+	download,
+	users: group(
+		{ list: listUsers, create: createUser, delete: deleteUser, passwd: resetPassword, password: resetPassword },
+		'users commands: list, create, delete, passwd'
+	),
+	domains: group(
+		{ list: listDomains, connect: connectDomain, disconnect: disconnectDomain },
+		'domains commands: list, connect, disconnect'
+	),
+	addresses: group({ list: listAddresses, create: createAddress }, 'addresses commands: list, create'),
+	unrouted,
+	mcp
+};
+
+async function run(argv: string[], stdin: Input): Promise<number> {
 	const { command, flags } = parseArgv(argv);
 	if (flagBool(flags, 'help') || command[0] === 'help' || command.length === 0) {
 		console.log(HELP);
 		return 0;
 	}
 
-	const json = flagBool(flags, 'json');
 	const [head, sub, ...rest] = command;
+	const handler = lookup(COMMANDS, head);
+	if (!handler) throw new Error(`Unknown command "${head}". Run quickinbox --help.`);
+	return handler({ sub, rest, flags, json: flagBool(flags, 'json'), stdin });
+}
 
-	switch (head) {
-		case 'login': {
-			const url = flagString(flags, 'url');
-			const token = flagString(flags, 'token') ?? envFlag('QUICKINBOX_TOKEN', 'QUICKMAIL_TOKEN');
-			if (!url) {
-				throw new Error('login requires --url');
-			}
-			if (!token) {
-				throw new Error(
-					'login requires --token or QUICKINBOX_TOKEN (create a key in Settings → API keys)'
-				);
-			}
-			const client = new QuickInboxClient(url, token);
-			const user = await client.whoami();
-			const path = await saveConfig({ url, token });
-			console.log(`Logged in as ${user.email} (${path})`);
-			return 0;
-		}
-		case 'logout':
-			await clearConfig();
-			console.log('Logged out.');
-			return 0;
-		case 'whoami': {
-			const user = await (await clientFromConfig()).whoami();
-			if (json) printJson(user);
-			else console.log(`${user.name} <${user.email}>${user.is_admin ? '  admin' : ''}`);
-			return 0;
-		}
-		case 'inbox':
-		case 'list': {
-			const client = await clientFromConfig();
-			const page = await client.listThreads({
-				view: 'inbox',
-				page: Number(flagString(flags, 'page')) || 1,
-				unread: flagBool(flags, 'unread'),
-				domain: flagString(flags, 'domain')
-			});
-			if (json) printJson(page);
-			else printThreads(page);
-			return 0;
-		}
-		case 'search': {
-			const q = rest[0] ?? sub ?? flagString(flags, 'query');
-			if (!q) throw new Error('search requires a query');
-			const client = await clientFromConfig();
-			const page = await client.listThreads({
-				q,
-				view: mailboxView(flagString(flags, 'view')),
-				page: Number(flagString(flags, 'page')) || 1
-			});
-			if (json) printJson(page);
-			else printThreads(page);
-			return 0;
-		}
-		case 'read':
-		case 'thread': {
-			const id = sub;
-			if (!id) throw new Error('read requires a thread or message id');
-			const client = await clientFromConfig();
-			const thread = await client.getThread(id);
-			if (json) {
-				printJson(thread);
-				return 0;
-			}
-			console.log(thread.subject);
-			for (const message of thread.messages) {
-				console.log(`\n--- ${message.from_addr} → ${message.to_addr}  ${message.created_at}`);
-				console.log(message.body_text?.trim() || '(no text body)');
-				if (message.attachments.length > 0) {
-					console.log(
-						message.attachments
-							.map((attachment) => `  attachment ${attachment.id}  ${attachment.filename}`)
-							.join('\n')
-					);
-				}
-			}
-			return 0;
-		}
-		case 'send': {
-			const to = flagString(flags, 'to');
-			const subject = flagString(flags, 'subject');
-			const text = await readBody(flags);
-			if (!to || !subject || !text) {
-				throw new Error('send requires --to, --subject, and --body (or stdin)');
-			}
-			const result = await (
-				await clientFromConfig()
-			).sendMessage({
-				to,
-				subject,
-				text,
-				cc: flagString(flags, 'cc'),
-				bcc: flagString(flags, 'bcc'),
-				fromAddressId: flagString(flags, 'from')
-			});
-			if (json) printJson(result);
-			else console.log(`Sent ${result.id}`);
-			return 0;
-		}
-		case 'reply': {
-			const id = sub;
-			const text = await readBody(flags);
-			if (!id || !text) throw new Error('reply requires an id and --body (or stdin)');
-			const result = await (await clientFromConfig()).reply(id, { text });
-			if (json) printJson(result);
-			else console.log(`Sent ${result.id}`);
-			return 0;
-		}
-		case 'attachments': {
-			const id = sub;
-			if (!id) throw new Error('attachments requires a thread or message id');
-			const thread = await (await clientFromConfig()).getThread(id);
-			const rows = thread.messages.flatMap((message) =>
-				message.attachments.map((attachment) => ({
-					email_id: message.id,
-					...attachment
-				}))
-			);
-			if (json) printJson(rows);
-			else if (rows.length === 0) console.log('No attachments.');
-			else {
-				for (const row of rows) {
-					console.log(`${row.email_id}  ${row.id}  ${row.filename}  ${row.size_bytes}B`);
-				}
-			}
-			return 0;
-		}
-		case 'download': {
-			const emailId = sub;
-			const attachmentId = rest[0];
-			if (!emailId || !attachmentId) throw new Error('download requires <email-id> <attachment-id>');
-			const file = await (await clientFromConfig()).downloadAttachment(emailId, attachmentId);
-			const out = flagString(flags, 'out') ?? safeDownloadName(file.filename);
-			await writeFile(out, file.bytes);
-			console.log(out);
-			return 0;
-		}
-		case 'users':
-			return usersCommand(sub, rest, flags, json);
-		case 'domains':
-			return domainsCommand(sub, rest, flags, json);
-		case 'addresses':
-			return addressesCommand(sub, rest, flags, json);
-		case 'unrouted': {
-			const items = await (await clientFromConfig()).listUnrouted(Number(flagString(flags, 'limit')) || 50);
-			if (json) printJson(items);
-			else if (items.length === 0) console.log('No unrouted mail.');
-			else {
-				for (const item of items) {
-					console.log(`${item.created_at}  ${item.from_addr} → ${item.to_addr}`);
-					console.log(`  ${item.subject ?? '(no subject)'}  — ${item.reason}`);
-				}
-			}
-			return 0;
-		}
-		case 'mcp': {
-			// Lazy-load MCP so mail commands never import @modelcontextprotocol/sdk.
-			let startMcpServer: typeof import('./mcp.ts').startMcpServer;
-			try {
-				({ startMcpServer } = await import('./mcp.ts'));
-			} catch (error) {
-				const message = error instanceof Error ? error.message : String(error);
-				if (
-					message.includes('Cannot find') &&
-					(message.includes('mcp') || message.includes('@modelcontextprotocol/sdk'))
-				) {
-					throw new Error(
-						'MCP is not installed. Re-run: curl -fsSL https://raw.githubusercontent.com/MHibriziF/zimail/main/scripts/install.sh | sh'
-					);
-				}
-				throw error;
-			}
-			await startMcpServer();
-			return 0;
-		}
-		default:
-			throw new Error(`Unknown command "${head}". Run quickinbox --help.`);
+/** Runs one command line and returns its exit code; failures are printed, not thrown. */
+export async function main(argv: string[], stdin: Input = processStdin): Promise<number> {
+	try {
+		return await run(argv, stdin);
+	} catch (error) {
+		const message = error instanceof QuickInboxError ? `${error.status} ${error.message}` : (error as Error).message;
+		console.error(message);
+		return 1;
 	}
 }
 
-async function usersCommand(sub: string | undefined, rest: string[], flags: Flags, json: boolean): Promise<number> {
-	const client = await clientFromConfig();
-
-	switch (sub) {
-		case 'list': {
-			const data = await client.listUsers();
-			if (json) printJson(data);
-			else {
-				for (const user of data.users) {
-					const addrs = data.addresses
-						.filter((address) => address.user_id === user.id)
-						.map((address) => address.address)
-						.join(', ');
-					console.log(`${user.id}  ${user.name}  ${user.email}${user.is_admin ? '  admin' : ''}`);
-					if (addrs) console.log(`  ${addrs}`);
-				}
-			}
-			return 0;
-		}
-		case 'create': {
-			const name = flagString(flags, 'name');
-			const localPart = flagString(flags, 'local');
-			const domainId = flagString(flags, 'domain');
-			const password = flagString(flags, 'password');
-			if (!name || !localPart || !domainId || !password) {
-				throw new Error('users create requires --name, --local, --domain, and --password');
-			}
-			const created = await client.createUser({ name, localPart, domainId, password });
-			if (json) printJson(created);
-			else console.log(`Created ${created.user.email} (${created.user.id})`);
-			return 0;
-		}
-		case 'delete': {
-			const id = rest[0];
-			if (!id) throw new Error('users delete requires a user id');
-			await client.deleteUser(id);
-			console.log(`Deleted ${id}`);
-			return 0;
-		}
-		case 'passwd':
-		case 'password': {
-			const idOrEmail = rest[0];
-			const password = flagString(flags, 'password');
-			if (!idOrEmail || !password) throw new Error('users passwd requires <id-or-email> and --password');
-			const id = await resolveUserId(client, idOrEmail);
-			await client.resetPassword(id, password);
-			console.log(`Password reset for ${idOrEmail}`);
-			return 0;
-		}
-		default:
-			throw new Error('users commands: list, create, delete, passwd');
-	}
+if (import.meta.main) {
+	const code = await main(process.argv.slice(2));
+	if (code !== 0) process.exit(code);
 }
-
-async function domainsCommand(sub: string | undefined, rest: string[], flags: Flags, json: boolean): Promise<number> {
-	const client = await clientFromConfig();
-	void flags;
-
-	switch (sub) {
-		case 'list': {
-			const data = await client.listDomains();
-			if (json) printJson(data);
-			else {
-				console.log('Connected');
-				for (const domain of data.connected) {
-					console.log(
-						`  ${domain.id}  ${domain.name}  ${domain.status}  send=${domain.sending_enabled} receive=${domain.receiving_enabled}`
-					);
-				}
-				if (data.available.length > 0) {
-					console.log('Available');
-					for (const domain of data.available) {
-						console.log(`  ${domain.id}  ${domain.name}${domain.connected ? '  connected' : ''}`);
-					}
-				}
-			}
-			return 0;
-		}
-		case 'connect': {
-			const id = rest[0];
-			if (!id) throw new Error('domains connect requires a domain id');
-			await client.connectDomain(id);
-			console.log(`Connected ${id}`);
-			return 0;
-		}
-		case 'disconnect': {
-			const id = rest[0];
-			if (!id) throw new Error('domains disconnect requires a domain id');
-			await client.disconnectDomain(id);
-			console.log(`Disconnected ${id}`);
-			return 0;
-		}
-		default:
-			throw new Error('domains commands: list, connect, disconnect');
-	}
-}
-
-async function addressesCommand(sub: string | undefined, rest: string[], flags: Flags, json: boolean): Promise<number> {
-	const client = await clientFromConfig();
-	void rest;
-
-	switch (sub) {
-		case 'list': {
-			const addresses = await client.listAddresses(flagBool(flags, 'all'));
-			if (json) printJson(addresses);
-			else {
-				for (const address of addresses) {
-					console.log(
-						`${address.id}  ${address.address}${address.is_default ? '  default' : ''}  ${address.user_id}`
-					);
-				}
-			}
-			return 0;
-		}
-		case 'create': {
-			const localPart = flagString(flags, 'local');
-			const domainId = flagString(flags, 'domain');
-			if (!localPart || !domainId) throw new Error('addresses create requires --local and --domain');
-			const address = await client.createAddress({
-				localPart,
-				domainId,
-				userId: flagString(flags, 'user')
-			});
-			if (json) printJson(address);
-			else console.log(`Created ${address.address}`);
-			return 0;
-		}
-		default:
-			throw new Error('addresses commands: list, create');
-	}
-}
-
-const code = await run(process.argv.slice(2)).catch((error) => {
-	const message = error instanceof QuickInboxError ? `${error.status} ${error.message}` : error.message;
-	console.error(message);
-	return 1;
-});
-
-if (code !== 0) process.exit(code);

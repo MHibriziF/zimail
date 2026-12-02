@@ -297,7 +297,9 @@ function bytesToBase64(bytes: Uint8Array): string {
 }
 
 function base64ByteLength(base64: string): number {
-	const padding = base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0;
+	let padding = 0;
+	if (base64.endsWith('==')) padding = 2;
+	else if (base64.endsWith('=')) padding = 1;
 	return Math.floor((base64.length * 3) / 4) - padding;
 }
 
