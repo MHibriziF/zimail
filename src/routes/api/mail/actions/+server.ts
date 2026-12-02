@@ -4,7 +4,7 @@ import { getMailStoreService } from '$lib/server/mail-store';
 import { getSpamService } from '$lib/server/spam';
 
 /** Actions that operate on the whole mailbox rather than a selection. */
-const WHOLE_MAILBOX: MailAction[] = ['read-all', 'empty-trash'];
+const WHOLE_MAILBOX = new Set<MailAction>(['read-all', 'empty-trash']);
 
 type ActionBody = {
 	action?: MailAction;
@@ -36,7 +36,7 @@ export const POST: RequestHandler = async ({ request, locals, platform }) => {
 	}
 
 	const selected = (body.ids ?? []).filter((id) => typeof id === 'string' && id.length > 0);
-	if (selected.length === 0 && !WHOLE_MAILBOX.includes(action)) {
+	if (selected.length === 0 && !WHOLE_MAILBOX.has(action)) {
 		return json({ error: 'No messages selected' }, { status: 400 });
 	}
 

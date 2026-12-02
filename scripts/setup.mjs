@@ -141,7 +141,8 @@ function fail(message) {
 }
 
 function section(step, total, title) {
-	console.log(`\n${c.bold(`── ${step}/${total}  ${title}`)}`);
+	const heading = `── ${step}/${total}  ${title}`;
+	console.log(`\n${c.bold(heading)}`);
 }
 
 function which(cmd) {
@@ -154,7 +155,8 @@ function which(cmd) {
 }
 
 function shellQuote(value) {
-	return `'${value.replace(/'/g, `'\\''`)}'`;
+	const escaped = value.replaceAll("'", String.raw`'\''`);
+	return `'${escaped}'`;
 }
 
 function bunBin() {
@@ -213,7 +215,7 @@ function wrangler(wranglerArgs, options = {}) {
 
 function parseJsonOutput(text) {
 	if (!text) return null;
-	const start = text.search(/[\[{]/);
+	const start = text.search(/[[{]/);
 	if (start === -1) return null;
 	try {
 		return JSON.parse(text.slice(start));
@@ -223,7 +225,7 @@ function parseJsonOutput(text) {
 }
 
 function parseVersion(text) {
-	const match = String(text).match(/(?<!\d)(\d{1,9})\.(\d{1,9})\.(\d{1,9})/);
+	const match = /(?<!\d)(\d{1,9})\.(\d{1,9})\.(\d{1,9})/.exec(String(text));
 	return match ? [Number(match[1]), Number(match[2]), Number(match[3])] : [0, 0, 0];
 }
 
@@ -259,7 +261,7 @@ async function prompt(question, fallback = '') {
 		if (fallback) return fallback;
 		throw new Error(`Non-interactive run needs a value for: ${question}`);
 	}
-	const suffix = fallback ? ` ${c.dim(`(${fallback})`)}` : '';
+	const suffix = fallback ? ' ' + c.dim(`(${fallback})`) : '';
 	const input = await (await ensureReadline()).question(`  ${question}${suffix}: `);
 	return input.trim() || fallback;
 }
@@ -344,11 +346,11 @@ function writeWrangler(source) {
 }
 
 function jsoncString(source, key) {
-	return source.match(new RegExp(`"${key}"\\s*:\\s*"([^"]*)"`))?.[1] ?? null;
+	return new RegExp(String.raw`"${key}"\s*:\s*"([^"]*)"`).exec(source)?.[1] ?? null;
 }
 
 function setFirstString(source, key, value) {
-	return source.replace(new RegExp(`("${key}"\\s*:\\s*")[^"]*(")`), `$1${value}$2`);
+	return source.replace(new RegExp(String.raw`("${key}"\s*:\s*")[^"]*(")`), `$1${value}$2`);
 }
 
 function setVars(source, { provider, domains }) {
@@ -398,7 +400,7 @@ function upsertEnvFile(file, updates, { fromExample = false } = {}) {
 	for (const [key, value] of Object.entries(updates)) {
 		if (value == null) continue;
 		const line = `${key}=${value}`;
-		const re = new RegExp(`^#?\\s*${key}=.*$`, 'm');
+		const re = new RegExp(String.raw`^#?\s*${key}=.*$`, 'm');
 		if (re.test(text)) text = text.replace(re, line);
 		else text = `${text.trimEnd()}\n${line}\n`;
 	}
@@ -795,7 +797,8 @@ async function setupResend(domain) {
 		log('  Resend domains on this key:');
 		for (const item of domains) {
 			const receiving = item.capabilities?.receiving === 'enabled' ? 'receive on' : 'receive off';
-			log(`    • ${item.name}  ${c.dim(`${item.status}, ${receiving}`)}`);
+			const detail = `${item.status}, ${receiving}`;
+			log(`    • ${item.name}  ${c.dim(detail)}`);
 		}
 		const match = domains.find((item) => item.name?.toLowerCase() === domain);
 		if (!match) {
@@ -861,8 +864,7 @@ async function maybeCreateWebhook(apiKey, publicUrl) {
 	if (!apiKey || !publicUrl) return '';
 	const endpoint = `${publicUrl.replace(/\/$/, '')}/api/webhooks/resend`;
 	const existing = await listResendWebhooks(apiKey);
-	const already = existing.find((hook) => hook.endpoint === endpoint);
-	if (already) {
+	if (existing.some((hook) => hook.endpoint === endpoint)) {
 		warn(`Resend already has a webhook at ${endpoint}. The signing secret is only shown once — keep the existing RESEND_WEBHOOK_SECRET.`);
 		return '';
 	}

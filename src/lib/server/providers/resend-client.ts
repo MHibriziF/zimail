@@ -118,7 +118,7 @@ export function createResendClient(apiKey: string) {
 		const headers: Record<string, string> = {
 			Authorization: `Bearer ${apiKey}`,
 			...(rest.body ? { 'Content-Type': 'application/json' } : {}),
-			...((rest.headers as Record<string, string>) ?? {})
+			...(rest.headers as Record<string, string> | undefined)
 		};
 
 		if (idempotencyKey) {

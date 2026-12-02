@@ -58,7 +58,7 @@ if (!email?.includes('@')) usage('A valid login email is required.');
 if (!password || password.length < 8) usage('Password must be at least 8 characters.');
 
 const passwordHash = await hashPassword(password);
-const escape = (value) => value.replace(/'/g, "''");
+const escape = (value) => value.replaceAll("'", "''");
 const sql = `UPDATE users SET password_hash = '${escape(passwordHash)}' WHERE email = '${escape(
 	email.toLowerCase()
 )}';`;

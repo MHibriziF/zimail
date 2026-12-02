@@ -55,7 +55,7 @@ export function formatEmailAddress(name: string | null | undefined, address: str
 	const cleanName = name?.trim();
 	if (!cleanName) return cleanAddress;
 
-	const escapedName = cleanName.replaceAll('\\', '\\\\').replaceAll('"', '\\"');
+	const escapedName = cleanName.replaceAll('\\', String.raw`\\`).replaceAll('"', String.raw`\"`);
 	return `"${escapedName}" <${cleanAddress}>`;
 }
 
@@ -89,11 +89,13 @@ export function domainOf(address: string): string | null {
  * `received_for` is the address Resend actually accepted mail for (it survives
  * forwarding), so it is checked before the visible To/Cc headers.
  */
+type AddressField = string[] | string | null;
+
 export function collectInboundRecipients(payload: {
 	received_for?: string[] | null;
-	to?: string[] | string | null;
-	cc?: string[] | string | null;
-	bcc?: string[] | string | null;
+	to?: AddressField;
+	cc?: AddressField;
+	bcc?: AddressField;
 }): string[] {
 	const recipients = new Set<string>();
 

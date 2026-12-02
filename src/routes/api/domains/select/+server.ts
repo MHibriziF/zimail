@@ -1,6 +1,5 @@
 import { json, type RequestHandler } from '@sveltejs/kit';
-import { DOMAIN_COOKIE } from '$lib/server/constants';
-import { SESSION_DAYS } from '$lib/server/constants';
+import { DOMAIN_COOKIE, SESSION_DAYS } from '$lib/server/constants';
 
 /** Persist which connected domain the dashboard is filtered to (null = all). */
 export const POST: RequestHandler = async ({ request, cookies, locals }) => {

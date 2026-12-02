@@ -24,7 +24,9 @@ function stripMarkup(html: string): string {
 		/&#(x)?([0-9a-f]+);/gi,
 		(_match, hex: string | undefined, value: string) => {
 			const code = Number.parseInt(value, hex ? 16 : 10);
-			return Number.isNaN(code) ? '' : String.fromCharCode(code);
+			if (Number.isNaN(code)) return '';
+			// Out of Unicode's range, which browsers render as the replacement character.
+			return code > 0x10ffff ? '�' : String.fromCodePoint(code);
 		}
 	);
 }

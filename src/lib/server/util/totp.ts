@@ -98,7 +98,7 @@ async function hotp(secretBytes: Uint8Array, counter: number): Promise<string> {
 	);
 
 	// Dynamic truncation, RFC 4226 §5.4.
-	const offset = mac[mac.length - 1] & 0x0f;
+	const offset = (mac.at(-1) ?? 0) & 0x0f;
 	const binary =
 		((mac[offset] & 0x7f) << 24) |
 		((mac[offset + 1] & 0xff) << 16) |
@@ -148,7 +148,7 @@ export async function matchTotpStep(
 		const candidate = await hotp(secretBytes, counter + offset);
 		let diff = candidate.length ^ cleaned.length;
 		for (let i = 0; i < candidate.length; i++) {
-			diff |= candidate.charCodeAt(i) ^ cleaned.charCodeAt(i % cleaned.length);
+			diff |= (candidate.codePointAt(i) ?? 0) ^ (cleaned.codePointAt(i % cleaned.length) ?? 0);
 		}
 		if (diff === 0) matched = counter + offset;
 	}

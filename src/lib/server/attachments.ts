@@ -278,19 +278,19 @@ function normalizeDisposition(value: unknown): AttachmentDisposition | null {
 }
 
 function base64ToBytes(base64: string): Uint8Array {
-	return Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+	return Uint8Array.from(atob(base64), (char) => char.codePointAt(0) ?? 0);
 }
 
 /**
  * Providers take attachments as base64. Converted in chunks because spreading a
- * whole file into `fromCharCode` overruns the call stack once it is big enough.
+ * whole file into `fromCodePoint` overruns the call stack once it is big enough.
  */
 function bytesToBase64(bytes: Uint8Array): string {
 	const CHUNK = 0x8000;
 	let binary = '';
 
 	for (let offset = 0; offset < bytes.length; offset += CHUNK) {
-		binary += String.fromCharCode(...bytes.subarray(offset, offset + CHUNK));
+		binary += String.fromCodePoint(...bytes.subarray(offset, offset + CHUNK));
 	}
 
 	return btoa(binary);
