@@ -1,5 +1,5 @@
 import { writeFile } from 'node:fs/promises';
-import { stdin as stdinStream } from 'node:process';
+import { stdin as processStdin } from 'node:process';
 import {
 	QuickInboxClient,
 	QuickInboxError,
@@ -48,8 +48,11 @@ commands for raw output.
 
 type Flags = Record<string, string | boolean>;
 
-/** What a command gets: the words after its name, the flags, and whether to print raw JSON. */
-type Context = { sub: string | undefined; rest: string[]; flags: Flags; json: boolean };
+/** Where a message body comes from when there is no --body: piped input, unless it is a terminal. */
+type Input = AsyncIterable<Uint8Array | string> & { isTTY?: boolean };
+
+/** What a command gets: the words after its name, the flags, whether to print raw JSON, and stdin. */
+type Context = { sub: string | undefined; rest: string[]; flags: Flags; json: boolean; stdin: Input };
 type Command = (context: Context) => Promise<number>;
 
 function parseArgv(argv: string[]): { command: string[]; flags: Flags } {
@@ -118,12 +121,12 @@ function flagBool(flags: Flags, key: string): boolean {
 	return flags[key] === true || flags[key] === '1' || flags[key] === 'true';
 }
 
-async function readBody(flags: Flags): Promise<string> {
+async function readBody(flags: Flags, stdin: Input): Promise<string> {
 	const inline = flagString(flags, 'body');
 	if (inline) return inline;
-	if (!stdinStream.isTTY) {
+	if (!stdin.isTTY) {
 		const chunks: Buffer[] = [];
-		for await (const chunk of stdinStream) chunks.push(Buffer.from(chunk));
+		for await (const chunk of stdin) chunks.push(Buffer.from(chunk));
 		return Buffer.concat(chunks).toString('utf8').trim();
 	}
 	return '';
@@ -251,10 +254,10 @@ async function read({ sub: id, json }: Context): Promise<number> {
 	});
 }
 
-async function send({ flags, json }: Context): Promise<number> {
+async function send({ flags, json, stdin }: Context): Promise<number> {
 	const to = flagString(flags, 'to');
 	const subject = flagString(flags, 'subject');
-	const text = await readBody(flags);
+	const text = await readBody(flags, stdin);
 	if (!to || !subject || !text) {
 		throw new Error('send requires --to, --subject, and --body (or stdin)');
 	}
@@ -269,8 +272,8 @@ async function send({ flags, json }: Context): Promise<number> {
 	return output(json, result, () => console.log(`Sent ${result.id}`));
 }
 
-async function reply({ sub: id, flags, json }: Context): Promise<number> {
-	const text = await readBody(flags);
+async function reply({ sub: id, flags, json, stdin }: Context): Promise<number> {
+	const text = await readBody(flags, stdin);
 	if (!id || !text) throw new Error('reply requires an id and --body (or stdin)');
 	const result = await (await clientFromConfig()).reply(id, { text });
 	return output(json, result, () => console.log(`Sent ${result.id}`));
@@ -310,7 +313,8 @@ async function unrouted({ flags, json }: Context): Promise<number> {
 }
 
 function isMissingMcp(error: unknown): boolean {
-	const message = error instanceof Error ? error.message : String(error);
+	if (!(error instanceof Error)) return false;
+	const { message } = error;
 	return message.includes('Cannot find') && (message.includes('mcp') || message.includes('@modelcontextprotocol/sdk'));
 }
 
@@ -469,7 +473,7 @@ const COMMANDS: Record<string, Command> = {
 	mcp
 };
 
-async function run(argv: string[]): Promise<number> {
+async function run(argv: string[], stdin: Input): Promise<number> {
 	const { command, flags } = parseArgv(argv);
 	if (flagBool(flags, 'help') || command[0] === 'help' || command.length === 0) {
 		console.log(HELP);
@@ -479,13 +483,21 @@ async function run(argv: string[]): Promise<number> {
 	const [head, sub, ...rest] = command;
 	const handler = lookup(COMMANDS, head);
 	if (!handler) throw new Error(`Unknown command "${head}". Run quickinbox --help.`);
-	return handler({ sub, rest, flags, json: flagBool(flags, 'json') });
+	return handler({ sub, rest, flags, json: flagBool(flags, 'json'), stdin });
 }
 
-const code = await run(process.argv.slice(2)).catch((error) => {
-	const message = error instanceof QuickInboxError ? `${error.status} ${error.message}` : error.message;
-	console.error(message);
-	return 1;
-});
+/** Runs one command line and returns its exit code; failures are printed, not thrown. */
+export async function main(argv: string[], stdin: Input = processStdin): Promise<number> {
+	try {
+		return await run(argv, stdin);
+	} catch (error) {
+		const message = error instanceof QuickInboxError ? `${error.status} ${error.message}` : (error as Error).message;
+		console.error(message);
+		return 1;
+	}
+}
 
-if (code !== 0) process.exit(code);
+if (import.meta.main) {
+	const code = await main(process.argv.slice(2));
+	if (code !== 0) process.exit(code);
+}

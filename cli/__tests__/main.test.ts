@@ -101,6 +101,13 @@ describe('quickinbox CLI', () => {
 		});
 	}
 
+	test('the installed entry point prints and exits like main()', async () => {
+		for (const name of ['whoami', 'unknown command', 'server error']) {
+			const { args, token } = CASES.find((entry) => entry.name === name)!;
+			assert.deepEqual(await instance.spawnCli(args, { token }), golden[name]);
+		}
+	});
+
 	test('download writes the attachment', async () => {
 		const out = join(scratch, 'menu.pdf');
 		const result = await instance.run(['download', 'e1', 'att1', '--out', out]);

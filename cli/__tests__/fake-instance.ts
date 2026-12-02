@@ -1,7 +1,9 @@
 import { spawn } from 'node:child_process';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
+import { main } from '../main.ts';
 
 const MAIN = fileURLToPath(new URL('../main.ts', import.meta.url));
 
@@ -114,17 +116,47 @@ export async function startFakeInstance() {
 	await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
 	const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
-	async function run(args: string[], options: { token?: string; env?: Record<string, string> } = {}): Promise<CliResult> {
+	type RunOptions = { token?: string; env?: Record<string, string> };
+
+	function cliEnv(options: RunOptions): Record<string, string> {
+		return {
+			QUICKINBOX_URL: url,
+			QUICKINBOX_TOKEN: options.token ?? 'good',
+			QUICKMAIL_URL: '',
+			QUICKMAIL_TOKEN: '',
+			...options.env
+		};
+	}
+
+	/** Runs the CLI in this process, so coverage sees it, with its output captured. */
+	async function run(args: string[], options: RunOptions = {}): Promise<CliResult> {
+		requests = [];
+		const env = cliEnv(options);
+		const saved = Object.fromEntries(Object.keys(env).map((key) => [key, process.env[key]]));
+		const { log, error } = console;
+		let stdout = '';
+		let stderr = '';
+		Object.assign(process.env, env);
+		console.log = (...parts: unknown[]) => (stdout += `${parts.join(' ')}\n`);
+		console.error = (...parts: unknown[]) => (stderr += `${parts.join(' ')}\n`);
+		try {
+			const code = await main(args, Readable.from([]));
+			return { code, stdout, stderr, requests };
+		} finally {
+			console.log = log;
+			console.error = error;
+			for (const [key, value] of Object.entries(saved)) {
+				if (value === undefined) delete process.env[key];
+				else process.env[key] = value;
+			}
+		}
+	}
+
+	/** Runs the real entry point as its own process, as the installed command does. */
+	async function spawnCli(args: string[], options: RunOptions = {}): Promise<CliResult> {
 		requests = [];
 		const child = spawn(process.execPath, [MAIN, ...args], {
-			env: {
-				...process.env,
-				QUICKINBOX_URL: url,
-				QUICKINBOX_TOKEN: options.token ?? 'good',
-				QUICKMAIL_URL: '',
-				QUICKMAIL_TOKEN: '',
-				...options.env
-			},
+			env: { ...process.env, ...cliEnv(options) },
 			stdio: ['pipe', 'pipe', 'pipe']
 		});
 		child.stdin.end();
@@ -136,5 +168,5 @@ export async function startFakeInstance() {
 		return { code, stdout: stdout.replaceAll('\r\n', '\n'), stderr: stderr.replaceAll('\r\n', '\n'), requests };
 	}
 
-	return { url, run, close: () => new Promise<void>((resolve) => server.close(() => resolve())) };
+	return { url, run, spawnCli, close: () => new Promise<void>((resolve) => server.close(() => resolve())) };
 }
