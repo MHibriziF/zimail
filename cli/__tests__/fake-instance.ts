@@ -45,23 +45,23 @@ const thread = {
 	]
 };
 
-type Route = (body: unknown) => { status?: number; json?: unknown; raw?: { body: string; headers: Record<string, string> } };
+type Answer = { status?: number; json?: unknown; raw?: { body: string; headers: Record<string, string> } };
 
-const routes = new Map<string, Route>(Object.entries({
-	'GET /api/auth/me': () => ({ json: { user } }),
-	'GET /api/mail': () => ({ json: threadPage }),
-	'GET /api/mail/t1': () => ({ json: thread }),
-	'GET /api/mail/empty': () => ({ json: { threadId: 'empty', subject: 'Quiet', messages: [] } }),
-	'POST /api/mail': () => ({ json: { id: 'sent1' } }),
-	'POST /api/mail/e1': () => ({ json: { id: 'reply1' } }),
-	'GET /api/mail/e1/attachments/att1': () => ({
+const routes = new Map<string, Answer>(Object.entries({
+	'GET /api/auth/me': { json: { user } },
+	'GET /api/mail': { json: threadPage },
+	'GET /api/mail/t1': { json: thread },
+	'GET /api/mail/empty': { json: { threadId: 'empty', subject: 'Quiet', messages: [] } },
+	'POST /api/mail': { json: { id: 'sent1' } },
+	'POST /api/mail/e1': { json: { id: 'reply1' } },
+	'GET /api/mail/e1/attachments/att1': {
 		raw: { body: 'PDFDATA', headers: { 'content-type': 'application/pdf', 'content-disposition': 'attachment; filename="menu.pdf"' } }
-	}),
-	'GET /api/admin/users': () => ({ json: { users: [user, { ...user, id: 'u2', name: 'Ben', email: 'ben@example.com', is_admin: false }], addresses: [address] } }),
-	'POST /api/admin/users': () => ({ json: { user: { ...user, id: 'u3', email: 'cy@example.com' }, address } }),
-	'DELETE /api/admin/users/u2': () => ({ status: 204 }),
-	'PATCH /api/admin/users/u2': () => ({ status: 204 }),
-	'GET /api/domains': () => ({
+	},
+	'GET /api/admin/users': { json: { users: [user, { ...user, id: 'u2', name: 'Ben', email: 'ben@example.com', is_admin: false }], addresses: [address] } },
+	'POST /api/admin/users': { json: { user: { ...user, id: 'u3', email: 'cy@example.com' }, address } },
+	'DELETE /api/admin/users/u2': { status: 204 },
+	'PATCH /api/admin/users/u2': { status: 204 },
+	'GET /api/domains': {
 		json: {
 			connected: [{ id: 'd1', name: 'example.com', status: 'verified', sending_enabled: true, receiving_enabled: false }],
 			available: [
@@ -69,16 +69,16 @@ const routes = new Map<string, Route>(Object.entries({
 				{ id: 'd2', name: 'example.org', connected: false }
 			]
 		}
-	}),
-	'POST /api/domains': () => ({ status: 204 }),
-	'DELETE /api/domains/d1': () => ({ status: 204 }),
-	'GET /api/addresses': () => ({ json: { addresses: [address, { ...address, id: 'a2', address: 'hi@example.com', is_default: false }] } }),
-	'POST /api/addresses': () => ({ json: { address: { ...address, id: 'a3', address: 'new@example.com' } } }),
-	'GET /api/admin/unrouted': () => ({
+	},
+	'POST /api/domains': { status: 204 },
+	'DELETE /api/domains/d1': { status: 204 },
+	'GET /api/addresses': { json: { addresses: [address, { ...address, id: 'a2', address: 'hi@example.com', is_default: false }] } },
+	'POST /api/addresses': { json: { address: { ...address, id: 'a3', address: 'new@example.com' } } },
+	'GET /api/admin/unrouted': {
 		json: {
 			unrouted: [{ created_at: '2026-12-01 09:00:00', from_addr: 'x@spam.test', to_addr: 'nobody@example.com', subject: null, reason: 'no address' }]
 		}
-	})
+	}
 }));
 
 async function readJson(req: IncomingMessage): Promise<unknown> {
@@ -99,12 +99,11 @@ export async function startFakeInstance() {
 			res.writeHead(401, { 'content-type': 'application/json' }).end(JSON.stringify({ error: 'Invalid API key' }));
 			return;
 		}
-		const route = routes.get(`${req.method} ${url.split('?')[0]}`);
-		if (!route) {
+		const answer = routes.get(`${req.method} ${url.split('?')[0]}`);
+		if (!answer) {
 			res.writeHead(404, { 'content-type': 'application/json' }).end(JSON.stringify({ error: 'Not found' }));
 			return;
 		}
-		const answer = route(body);
 		if (answer.raw) {
 			res.writeHead(200, answer.raw.headers).end(answer.raw.body);
 		} else if (answer.json === undefined) {
