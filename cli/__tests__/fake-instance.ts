@@ -47,7 +47,7 @@ const thread = {
 
 type Route = (body: unknown) => { status?: number; json?: unknown; raw?: { body: string; headers: Record<string, string> } };
 
-const routes: Record<string, Route> = {
+const routes = new Map<string, Route>(Object.entries({
 	'GET /api/auth/me': () => ({ json: { user } }),
 	'GET /api/mail': () => ({ json: threadPage }),
 	'GET /api/mail/t1': () => ({ json: thread }),
@@ -79,7 +79,7 @@ const routes: Record<string, Route> = {
 			unrouted: [{ created_at: '2026-12-01 09:00:00', from_addr: 'x@spam.test', to_addr: 'nobody@example.com', subject: null, reason: 'no address' }]
 		}
 	})
-};
+}));
 
 async function readJson(req: IncomingMessage): Promise<unknown> {
 	const chunks: Buffer[] = [];
@@ -99,7 +99,7 @@ export async function startFakeInstance() {
 			res.writeHead(401, { 'content-type': 'application/json' }).end(JSON.stringify({ error: 'Invalid API key' }));
 			return;
 		}
-		const route = routes[`${req.method} ${url.split('?')[0]}`];
+		const route = routes.get(`${req.method} ${url.split('?')[0]}`);
 		if (!route) {
 			res.writeHead(404, { 'content-type': 'application/json' }).end(JSON.stringify({ error: 'Not found' }));
 			return;
