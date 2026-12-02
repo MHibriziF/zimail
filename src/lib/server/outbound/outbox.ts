@@ -156,6 +156,7 @@ export async function resolveReplyFromAddress(
 			address: mailbox,
 			label: null,
 			signature: null,
+			reply_to: null,
 			is_default: false,
 			created_at: new Date().toISOString()
 		};

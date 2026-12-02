@@ -81,6 +81,16 @@ describe('createSmtpProvider', () => {
 		assert.equal(provider.kind, 'smtp');
 	});
 
+	test('writes Reply-To only when the address has one', async () => {
+		const relay = fakeRelay();
+		const provider = createSmtpProvider(SETTINGS, relay.connect);
+		const message = { senderName: 'Me', to: 'a@x.test', subject: 's', text: 't' };
+		await provider.send({ ...message, from: FROM });
+		await provider.send({ ...message, from: { ...FROM, reply_to: 'help@example.com' } });
+		assert.doesNotMatch(relay.sessions[0].data, /^Reply-To:/im);
+		assert.match(relay.sessions[1].data, /^Reply-To: <help@example\.com>\r$/m);
+	});
+
 	test('port 465 means TLS from the start; anything else defaults to STARTTLS on 587', async () => {
 		const relay = fakeRelay();
 		const message = { from: FROM, senderName: 'Me', to: 'a@x.test', subject: 's', text: 't' };

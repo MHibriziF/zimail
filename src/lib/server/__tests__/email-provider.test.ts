@@ -54,6 +54,7 @@ test('a forwarded send uses its selected identity and has no reply-chain headers
 		label: 'Me',
 		is_default: true,
 		signature: null,
+		reply_to: null,
 		created_at: '2026-01-01'
 	};
 
@@ -80,6 +81,7 @@ const providerTestFrom: MailAddress = {
 	label: 'Me',
 	is_default: true,
 	signature: null,
+	reply_to: null,
 	created_at: '2026-01-01'
 };
 
@@ -153,6 +155,42 @@ test('Resend sends CID SVGs inline and leaves ordinary files without content_id'
 		content: ordinaryFileBase64,
 		content_type: 'text/plain'
 	});
+});
+
+test('Resend and Cloudflare send Reply-To only when the address has one', async () => {
+	const bodies: Record<string, unknown>[] = [];
+	const originalFetch = globalThis.fetch;
+	globalThis.fetch = async (_input, init) => {
+		bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+		return new Response(JSON.stringify({ id: 'id' }), { status: 200, headers: { 'content-type': 'application/json' } });
+	};
+	const payloads: CloudflareSendPayload[] = [];
+	const cloudflare = createCloudflareProvider(
+		{
+			async send(payload) {
+				payloads.push(payload);
+				return { messageId: 'id' };
+			}
+		},
+		'example.com'
+	);
+	const plain = { from: providerTestFrom, senderName: 'Me', to: ['r@example.com'], subject: 'Hi', text: 'Hi' };
+	const routed = { ...plain, from: { ...providerTestFrom, reply_to: 'help@example.com' } };
+
+	try {
+		const resend = createResendProvider('key');
+		await resend.send(plain);
+		await resend.send(routed);
+	} finally {
+		globalThis.fetch = originalFetch;
+	}
+	await cloudflare.send(plain);
+	await cloudflare.send(routed);
+
+	assert.equal('reply_to' in bodies[0], false);
+	assert.equal(bodies[1].reply_to, 'help@example.com');
+	assert.equal('replyTo' in payloads[0], false);
+	assert.equal(payloads[1].replyTo, 'help@example.com');
 });
 
 test('Cloudflare sends CID SVGs inline and ordinary files as attachments', async () => {

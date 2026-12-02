@@ -11,12 +11,14 @@ export const PATCH: RequestHandler = async ({ params, request, locals, platform 
 		isDefault?: boolean;
 		label?: string | null;
 		signature?: string | null;
+		replyTo?: string | null;
 	};
-	if (body.label !== undefined || body.signature !== undefined) {
+	if (body.label !== undefined || body.signature !== undefined || body.replyTo !== undefined) {
 		try {
 			await domains.updateAddress(locals.user.id, params.id!, {
 				label: body.label,
-				signature: body.signature
+				signature: body.signature,
+				replyTo: body.replyTo
 			});
 		} catch (error) {
 			return json(

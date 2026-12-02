@@ -23,6 +23,7 @@ type AddressRow = {
 	label: string | null;
 	is_default: number;
 	signature: string | null;
+	reply_to: string | null;
 	created_at: string;
 };
 
@@ -45,7 +46,7 @@ export type NewAddress = {
 	isDefault: boolean;
 };
 
-export type AddressPatch = { label: string | null; signature: string | null };
+export type AddressPatch = { label: string | null; signature: string | null; replyTo: string | null };
 
 export type MatchedAddress = { id: string; userId: string; domainId: string; address: string };
 
@@ -83,12 +84,13 @@ function mapAddress(row: AddressRow): MailAddress {
 		label: row.label,
 		is_default: row.is_default === 1,
 		signature: row.signature,
+		reply_to: row.reply_to,
 		created_at: row.created_at
 	};
 }
 
 const ADDRESS_SELECT = `SELECT a.id, a.user_id, a.domain_id, d.name AS domain_name, a.address,
-	a.label, a.is_default, a.signature, a.created_at
+	a.label, a.is_default, a.signature, a.reply_to, a.created_at
 	FROM addresses a JOIN domains d ON d.id = a.domain_id`;
 
 /**
@@ -287,8 +289,8 @@ export function createD1DomainsRepository(db: D1Database): DomainsRepository {
 
 		async updateAddressRow(userId, addressId, patch) {
 			await db
-				.prepare('UPDATE addresses SET label = ?, signature = ? WHERE id = ? AND user_id = ?')
-				.bind(patch.label, patch.signature, addressId, userId)
+				.prepare('UPDATE addresses SET label = ?, signature = ?, reply_to = ? WHERE id = ? AND user_id = ?')
+				.bind(patch.label, patch.signature, patch.replyTo, addressId, userId)
 				.run();
 		},
 

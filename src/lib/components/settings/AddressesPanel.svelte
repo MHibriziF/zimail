@@ -60,29 +60,44 @@
 		}
 	}
 
-	async function saveLabel(id: string, label: string) {
-		const current = addresses.find((address) => address.id === id);
-		if (!current || (current.label ?? '') === label.trim()) return;
-
+	/** Saves one field of an address; `failed` is shown when the server turns it down. */
+	async function patchAddress(id: string, patch: Record<string, string | null>, failed: string): Promise<boolean> {
 		savingId = id;
 		error = '';
 		try {
 			const res = await fetch(`/api/addresses/${id}`, {
 				method: 'PATCH',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ label: label.trim() || null })
+				body: JSON.stringify(patch)
 			});
 			const body = await res.json();
 			if (!res.ok) {
-				error = body.error ?? 'Could not save that name';
-				return;
+				error = failed;
+				return false;
 			}
 			edited = body.addresses;
+			return true;
 		} catch {
 			error = t('common.networkError');
+			return false;
 		} finally {
 			savingId = '';
 		}
+	}
+
+	async function saveLabel(id: string, label: string) {
+		const current = addresses.find((address) => address.id === id);
+		if (!current || (current.label ?? '') === label.trim()) return;
+		await patchAddress(id, { label: label.trim() || null }, 'Could not save that name');
+	}
+
+	async function saveReplyTo(id: string, input: HTMLInputElement) {
+		const current = addresses.find((address) => address.id === id);
+		const value = input.value.trim();
+		if (!current || (current.reply_to ?? '') === value) return;
+		const saved = await patchAddress(id, { replyTo: value || null }, t('settings.replyToInvalid'));
+		// The server may have normalised it, or cleared one that pointed back at the address itself.
+		if (saved) input.value = addresses.find((address) => address.id === id)?.reply_to ?? '';
 	}
 
 	async function makeDefault(id: string) {
@@ -159,6 +174,19 @@
 							onchange={(event) => saveLabel(address.id, event.currentTarget.value)}
 						/>
 						<p class="address-domain">{address.address}</p>
+						<label class="reply-to">
+							<span>{t('settings.replyTo')}</span>
+							<input
+								type="email"
+								class="name-input reply-to-input"
+								value={address.reply_to ?? ''}
+								placeholder={t('settings.replyToPlaceholder')}
+								aria-label={t('settings.replyToFor', { address: address.address })}
+								autocomplete="off"
+								disabled={savingId === address.id}
+								onchange={(event) => saveReplyTo(address.id, event.currentTarget)}
+							/>
+						</label>
 					</div>
 
 					{#if address.is_default}
@@ -324,6 +352,25 @@
 		margin-top: 0.125rem;
 		font-size: 0.75rem;
 		color: var(--color-muted);
+	}
+
+	.reply-to {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		margin-top: 0.375rem;
+		font-size: 0.75rem;
+		color: var(--color-muted);
+	}
+
+	.reply-to > span {
+		flex-shrink: 0;
+	}
+
+	.reply-to-input {
+		margin-left: 0;
+		font-size: 0.75rem;
+		font-weight: 400;
 	}
 
 	.field-title {

@@ -30,6 +30,7 @@ function address(overrides: Partial<MailAddress> = {}): MailAddress {
 		label: null,
 		is_default: true,
 		signature: null,
+		reply_to: null,
 		created_at: '2026-01-01',
 		...overrides
 	};
@@ -127,7 +128,7 @@ function fakeRepo(
 		},
 		async updateAddressRow(userId, addressId, patch) {
 			const found = addresses.find((a) => a.id === addressId && a.user_id === userId);
-			if (found) Object.assign(found, patch);
+			if (found) Object.assign(found, { label: patch.label, signature: patch.signature, reply_to: patch.replyTo });
 		},
 		async setDefaultAddress(userId, addressId) {
 			for (const a of addresses) if (a.user_id === userId) a.is_default = a.id === addressId;
@@ -302,6 +303,28 @@ describe('updateAddress', () => {
 			service.updateAddress('user-1', 'address-1', { label: 'Work' }),
 			/Address not found/
 		);
+	});
+
+	test('stores a Reply-To as one lowercase address, and clears it when blank or the address itself', async () => {
+		const repo = fakeRepo({ addresses: [address({ address: 'no-reply@example.com' })] });
+		const service = createDomainsService({ repo });
+
+		const set = await service.updateAddress('user-1', 'address-1', { replyTo: ' Support <Help@Example.com> ' });
+		assert.equal(set.reply_to, 'help@example.com');
+
+		const kept = await service.updateAddress('user-1', 'address-1', { label: 'Robot' });
+		assert.equal(kept.reply_to, 'help@example.com');
+
+		assert.equal((await service.updateAddress('user-1', 'address-1', { replyTo: 'NO-REPLY@example.com' })).reply_to, null);
+		await service.updateAddress('user-1', 'address-1', { replyTo: 'help@example.com' });
+		assert.equal((await service.updateAddress('user-1', 'address-1', { replyTo: '  ' })).reply_to, null);
+	});
+
+	test('refuses a Reply-To that is not one plain address', async () => {
+		const service = createDomainsService({ repo: fakeRepo({ addresses: [address()] }) });
+		for (const bad of ['help', 'help@', '@example.com', 'help@localhost', 'a@example.com, b@example.com', 'a b@example.com', 'help@.example.com', 'help@example.com.']) {
+			await assert.rejects(service.updateAddress('user-1', 'address-1', { replyTo: bad }), /single email address/, bad);
+		}
 	});
 });
 

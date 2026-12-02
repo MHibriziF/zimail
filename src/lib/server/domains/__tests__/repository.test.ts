@@ -23,6 +23,7 @@ type AddressRow = {
 	label: string | null;
 	is_default: number;
 	signature: string | null;
+	reply_to: string | null;
 	created_at: string;
 };
 
@@ -139,13 +140,13 @@ function setup(seed: { domains?: DomainRow[]; addresses?: AddressRow[]; unrouted
 				string | null,
 				number
 			];
-			addresses.push({ id, user_id: userId, domain_id: domainId, address, label, is_default: isDefault, signature: null, created_at: '2026-01-01' });
+			addresses.push({ id, user_id: userId, domain_id: domainId, address, label, is_default: isDefault, signature: null, reply_to: null, created_at: '2026-01-01' });
 			return [];
 		}
 		if (sql.startsWith('UPDATE addresses SET label = ?, signature = ?')) {
-			const [label, signature, id, userId] = args as [string | null, string | null, string, string];
+			const [label, signature, replyTo, id, userId] = args as [string | null, string | null, string | null, string, string];
 			const row = addresses.find((row) => row.id === id && row.user_id === userId);
-			if (row) Object.assign(row, { label, signature });
+			if (row) Object.assign(row, { label, signature, reply_to: replyTo });
 			return [];
 		}
 		if (sql === 'UPDATE addresses SET is_default = 0 WHERE user_id = ?') {
@@ -272,6 +273,7 @@ describe('DomainsRepository — addresses', () => {
 			label: null,
 			is_default: 1,
 			signature: null,
+			reply_to: null,
 			created_at: '2026-01-01',
 			...overrides
 		};
@@ -324,13 +326,14 @@ describe('DomainsRepository — addresses', () => {
 
 	test('updateAddressRow only updates the owning user\'s row', async () => {
 		const { repo } = setup({ domains: [domainRow()], addresses: [addressRow()] });
-		await repo.updateAddressRow('someone-else', 'address-1', { label: 'Nope', signature: null });
+		await repo.updateAddressRow('someone-else', 'address-1', { label: 'Nope', signature: null, replyTo: null });
 		assert.equal((await repo.getAddressForUser('user-1', 'address-1'))?.label, null);
 
-		await repo.updateAddressRow('user-1', 'address-1', { label: 'Home', signature: 'Cheers' });
+		await repo.updateAddressRow('user-1', 'address-1', { label: 'Home', signature: 'Cheers', replyTo: 'help@example.com' });
 		const saved = await repo.getAddressForUser('user-1', 'address-1');
 		assert.equal(saved?.label, 'Home');
 		assert.equal(saved?.signature, 'Cheers');
+		assert.equal(saved?.reply_to, 'help@example.com');
 	});
 
 	test('setDefaultAddress clears every other default for that user', async () => {
