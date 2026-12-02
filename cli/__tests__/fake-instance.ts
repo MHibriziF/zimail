@@ -52,6 +52,34 @@ const routes = new Map<string, Answer>(Object.entries({
 	'GET /api/mail': { json: threadPage },
 	'GET /api/mail/t1': { json: thread },
 	'GET /api/mail/empty': { json: { threadId: 'empty', subject: 'Quiet', messages: [] } },
+	'GET /api/mail/export': {
+		json: {
+			messages: [
+				{
+					...thread.messages[0],
+					conversation_id: 't1',
+					direction: 'inbound',
+					from_name: 'Ben',
+					cc_addr: null,
+					bcc_addr: null,
+					subject: 'Lunch',
+					body_html: null,
+					message_id: 'lunch@example.com',
+					in_reply_to: null,
+					references_header: null,
+					status: null,
+					is_read: false,
+					is_starred: false,
+					archived_at: null,
+					deleted_at: null,
+					spam_at: null,
+					labels: ['Food'],
+					attachments: [{ id: 'att1', filename: 'menu.pdf', content_type: 'application/pdf', size_bytes: 7, content_disposition: 'attachment', content_id: null }]
+				}
+			],
+			next: null
+		}
+	},
 	'POST /api/mail': { json: { id: 'sent1' } },
 	'POST /api/mail/e1': { json: { id: 'reply1' } },
 	'GET /api/mail/e1/attachments/att1': {

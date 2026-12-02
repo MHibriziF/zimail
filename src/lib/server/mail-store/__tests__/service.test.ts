@@ -158,6 +158,10 @@ function fakeRepo(overrides: Partial<MailStoreRepository> = {}) {
 			record('markThreadRead', [userId, threadId]);
 			return 0;
 		},
+		listExportRows: async (userId, after, limit) => {
+			record('listExportRows', [userId, after, limit]);
+			return { messages: [], next: null };
+		},
 		...overrides
 	};
 

@@ -9,13 +9,14 @@ import type {
 	DeliveryStatus,
 	EmailRow,
 	EmailSummary,
+	ExportPage,
 	MailboxCounts,
 	MailboxPage,
 	MailStatus,
 	ThreadMessage,
 	ThreadSummary
 } from '$lib/types';
-import type { MailboxQuery, MailFlagUpdate, MailStoreRepository, ThreadMessageRow } from './repository';
+import type { ExportCursor, MailboxQuery, MailFlagUpdate, MailStoreRepository, ThreadMessageRow } from './repository';
 
 export type InsertEmailInput = {
 	userId: string;
@@ -178,6 +179,8 @@ export type MailStoreService = {
 	listForwardThreadMessages(userId: string, threadId: string): Promise<EmailRow[]>;
 	listThreadMessages(userId: string, email: EmailRow): Promise<ThreadMessage[]>;
 	markThreadRead(userId: string, email: EmailRow): Promise<number>;
+	/** A page of every message the user has, for an export. Reads only: nothing is marked read. */
+	exportPage(userId: string, cursor: string | null, limit?: number): Promise<ExportPage | 'invalid_cursor'>;
 };
 
 export type MailStoreServiceDeps = {
@@ -410,6 +413,40 @@ export function createMailStoreService(deps: MailStoreServiceDeps): MailStoreSer
 			return repo.listThreadMessages(userId, email.thread_id ?? email.id, includeDeleted);
 		},
 		/** Opening a conversation clears the unread state on all of its messages. */
-		markThreadRead: (userId, email) => repo.markThreadRead(userId, email.thread_id ?? email.id)
+		markThreadRead: (userId, email) => repo.markThreadRead(userId, email.thread_id ?? email.id),
+
+		async exportPage(userId, cursor, limit = EXPORT_PAGE_SIZE) {
+			const after = cursor ? decodeExportCursor(cursor) : null;
+			if (cursor && !after) return 'invalid_cursor';
+
+			const size = Math.min(Math.max(Math.trunc(limit) || EXPORT_PAGE_SIZE, 1), MAX_EXPORT_PAGE_SIZE);
+			const page = await repo.listExportRows(userId, after, size);
+			const conversations = [...new Set(page.messages.map((message) => message.conversation_id))];
+			const labels = labelsFor && conversations.length > 0 ? await labelsFor(userId, conversations) : new Map<string, Label[]>();
+
+			return {
+				messages: page.messages.map((message) => ({
+					...message,
+					labels: (labels.get(message.conversation_id) ?? []).map((label) => label.name)
+				})),
+				next: page.next ? encodeExportCursor(page.next) : null
+			};
+		}
 	};
+}
+
+/** Bodies can be large, so a page stays small enough to serialize well inside a Worker's CPU budget. */
+export const EXPORT_PAGE_SIZE = 50;
+const MAX_EXPORT_PAGE_SIZE = 100;
+
+export function encodeExportCursor(cursor: ExportCursor): string {
+	return `${cursor.rowid}:${cursor.createdAt}`;
+}
+
+export function decodeExportCursor(value: string): ExportCursor | null {
+	const split = value.indexOf(':');
+	const rowid = Number(value.slice(0, split));
+	const createdAt = value.slice(split + 1);
+	if (split < 1 || !Number.isSafeInteger(rowid) || rowid < 0 || !createdAt) return null;
+	return { createdAt, rowid };
 }

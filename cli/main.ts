@@ -8,6 +8,7 @@ import {
 	type ThreadSummary
 } from './client.ts';
 import { clearConfig, envFlag, loadConfig, saveConfig } from './config.ts';
+import { exportMailbox } from './export.ts';
 
 const HELP = `quickinbox — operate a Quickinbox instance from the terminal
 
@@ -24,6 +25,7 @@ Mail:
   quickinbox reply <id> [--body <text>]
   quickinbox attachments <id>
   quickinbox download <email-id> <attachment-id> [--out file]
+  quickinbox export <dir>        every folder and label as MBOX files, for other mail apps
 
 Admin:
   quickinbox users list
@@ -301,6 +303,18 @@ async function download({ sub: emailId, rest, flags }: Context): Promise<number>
 	return 0;
 }
 
+async function exportMail({ sub: dir, json }: Context): Promise<number> {
+	if (!dir) throw new Error('export requires a directory to write to');
+	const summary = await exportMailbox(await clientFromConfig(), dir, (count) => {
+		if (!json) process.stderr.write(`\r${count} message${count === 1 ? '' : 's'}`);
+	});
+	if (!json) process.stderr.write('\n');
+	return output(json, summary, () => {
+		for (const [name, count] of Object.entries(summary.files)) console.log(`${name}  ${count}`);
+		console.log(`Exported ${summary.messages} message${summary.messages === 1 ? '' : 's'} to ${summary.dir}`);
+	});
+}
+
 async function unrouted({ flags, json }: Context): Promise<number> {
 	const items = await (await clientFromConfig()).listUnrouted(Number(flagString(flags, 'limit')) || 50);
 	return output(json, items, () => {
@@ -460,6 +474,7 @@ const COMMANDS: Record<string, Command> = {
 	reply,
 	attachments,
 	download,
+	export: exportMail,
 	users: group(
 		{ list: listUsers, create: createUser, delete: deleteUser, passwd: resetPassword, password: resetPassword },
 		'users commands: list, create, delete, passwd'

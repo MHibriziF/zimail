@@ -37,6 +37,11 @@ const BEARER_ROUTES: RouteRule[] = [
 		scopes: ['mail:read']
 	},
 	{
+		method: 'GET',
+		match: (pathname) => pathname === '/api/mail/export',
+		scopes: ['mail:read']
+	},
+	{
 		method: 'POST',
 		match: (pathname) => pathname === '/api/mail',
 		scopes: ['mail:send']
