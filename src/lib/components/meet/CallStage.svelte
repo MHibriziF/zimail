@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onDestroy, onMount, untrack } from 'svelte';
 	import {
+		ConnectionQuality,
 		DisconnectReason,
 		Room,
 		RoomEvent,
@@ -28,6 +29,7 @@
 	import { CallLayout } from '$lib/meet/call-layout.svelte';
 	import { tileControls } from '$lib/meet/tile-controls';
 	import { SpeakingDetector } from '$lib/meet/speaking-detector';
+	import { mayReconnect, ReconnectGrace } from '$lib/meet/reconnect-grace';
 	import { featuredTileKey, nextPin, personTileKey, pinAfterRemoval, screenTileKey } from '$lib/meet/tile-focus';
 	import { parseRecordingAttribute, type RecordingKind } from '$lib/meet/recording-kind';
 	import { cooldownSecondsLeft, createRequestChimeGate } from '$lib/meet/share-request-throttle';
@@ -128,6 +130,10 @@
 	const layout = new CallLayout();
 	let connecting = $state(true);
 	let connectionError = $state('');
+	/** This browser's own connection dropped and LiveKit is getting it back. */
+	let reconnecting = $state(false);
+	let localUnstable = $state(false);
+	const reconnectGrace = new ReconnectGrace();
 	/** Until connect() settles: a Disconnected event then means it failed, not that the call ended. */
 	let awaitingConnect = false;
 	let micEnabled = $state(untrack(() => initialMicEnabled));
@@ -324,6 +330,7 @@
 		micIcon: HTMLElement;
 		cameraIcon: HTMLElement;
 		deafenedIcon: HTMLElement;
+		unstableIcon: HTMLElement;
 		handIcon: HTMLElement;
 	};
 	const remoteTiles = new Map<string, Tile>();
@@ -360,7 +367,21 @@
 		deafenedIcon.className = 'ri-volume-mute-line call-tile-status-icon';
 		deafenedIcon.title = t('meet.deafenedStatus');
 		deafenedIcon.hidden = true;
-		status.append(micIcon, cameraIcon, deafenedIcon);
+		const unstableIcon = document.createElement('i');
+		unstableIcon.className = 'ri-signal-wifi-error-line call-tile-status-icon call-tile-unstable-icon';
+		unstableIcon.title = t('meet.unstableConnection');
+		unstableIcon.hidden = true;
+		status.append(unstableIcon, micIcon, cameraIcon, deafenedIcon);
+
+		const reconnect = document.createElement('div');
+		reconnect.className = 'call-tile-reconnect';
+		reconnect.setAttribute('role', 'status');
+		const spinner = document.createElement('span');
+		spinner.className = 'call-tile-reconnect-spinner';
+		spinner.setAttribute('aria-hidden', 'true');
+		const reconnectLabel = document.createElement('span');
+		reconnectLabel.textContent = t('meet.reconnecting');
+		reconnect.append(spinner, reconnectLabel);
 
 		const handIcon = document.createElement('i');
 		handIcon.className = 'ri-hand call-tile-hand';
@@ -382,9 +403,9 @@
 			nameRow.append(badge);
 		}
 
-		el.append(avatar, media, status, handIcon, nameRow);
+		el.append(avatar, media, reconnect, status, handIcon, nameRow);
 		tileControls(el, tileControlOptions(kind === 'screen'));
-		return { el, avatar, nameEl: name, media, micIcon, cameraIcon, deafenedIcon, handIcon };
+		return { el, avatar, nameEl: name, media, micIcon, cameraIcon, deafenedIcon, unstableIcon, handIcon };
 	}
 
 	function handleParticipantNameChanged(_name: string, participant: Participant) {
@@ -420,6 +441,7 @@
 		tile.micIcon.hidden = participant.isMicrophoneEnabled;
 		tile.cameraIcon.hidden = participant.isCameraEnabled;
 		tile.deafenedIcon.hidden = participant.attributes.deafened !== '1';
+		tile.unstableIcon.hidden = !isUnstable(participant.connectionQuality);
 		const handRaised = parseHandRaisedAt(participant.attributes[HAND_ATTRIBUTE]) !== null;
 		tile.handIcon.hidden = !handRaised;
 		tile.el.classList.toggle('call-tile-hand-raised', handRaised);
@@ -432,9 +454,32 @@
 			remoteContainerEl?.appendChild(tile.el);
 			remoteTiles.set(participant.identity, tile);
 			remoteCount = remoteTiles.size;
+		} else if (reconnectGrace.resume(participant.identity)) {
+			tile.el.classList.remove('call-tile-reconnecting');
 		}
 		updateTileStatus(tile, participant);
 		return tile;
+	}
+
+	function isUnstable(quality: ConnectionQuality): boolean {
+		return quality === ConnectionQuality.Poor || quality === ConnectionQuality.Lost;
+	}
+
+	function handleConnectionQualityChanged(quality: ConnectionQuality, participant: Participant) {
+		if (room && participant === room.localParticipant) {
+			localUnstable = isUnstable(quality);
+			return;
+		}
+		const tile = remoteTiles.get(participant.identity);
+		if (tile) updateTileStatus(tile, participant);
+	}
+
+	function handleReconnecting() {
+		reconnecting = true;
+	}
+
+	function handleReconnected() {
+		reconnecting = false;
 	}
 
 	/**
@@ -604,28 +649,50 @@
 		if (pip.active && track.kind === Track.Kind.Video) pip.refreshVideo();
 	}
 
+	/** Someone coming back from a dropped connection rejoins their own tile without a chime. */
 	function handleParticipantConnected(participant: RemoteParticipant) {
-		playJoinChime();
+		if (!reconnectGrace.isHeld(participant.identity)) playJoinChime();
 		ensureRemoteTile(participant);
 		readHostSettings(participant);
 		refreshRoster();
 	}
 
-	function removeParticipantTile(participant: RemoteParticipant) {
+	/**
+	 * A dropped connection keeps its tile, marked as reconnecting, for as long as
+	 * LiveKit retries, so a network blip doesn't read as leaving and rejoining.
+	 * Everything else about them goes now, since they really are out of the room.
+	 */
+	function handleParticipantDisconnected(participant: RemoteParticipant, reason?: DisconnectReason) {
+		const identity = participant.identity;
+		const tile = remoteTiles.get(identity);
+		if (tile && mayReconnect(reason)) {
+			tile.el.classList.add('call-tile-reconnecting');
+			tile.el.classList.remove('call-tile-speaking');
+			reconnectGrace.hold(identity, () => removePersonTile(identity));
+		} else {
+			removePersonTile(identity);
+		}
+		forgetParticipant(identity);
+	}
+
+	function removePersonTile(identity: string) {
 		playLeaveChime();
-		const tile = remoteTiles.get(participant.identity);
+		const tile = remoteTiles.get(identity);
 		if (tile) {
 			tile.el.remove();
-			remoteTiles.delete(participant.identity);
+			remoteTiles.delete(identity);
 			remoteCount = remoteTiles.size;
 		}
-		removeScreenTile(participant.identity);
-		pinned = pinAfterRemoval(pinned, [personTileKey(participant.identity)]);
-		speakers.unwatch(participant.identity);
-		requestChimeGate.forget(participant.identity);
-		handNoticeGate.forget(participant.identity);
-		reactionLimiter.forget(participant.identity);
-		screenShareRequests = screenShareRequests.filter((request) => request.identity !== participant.identity);
+		pinned = pinAfterRemoval(pinned, [personTileKey(identity)]);
+	}
+
+	function forgetParticipant(identity: string) {
+		removeScreenTile(identity);
+		speakers.unwatch(identity);
+		requestChimeGate.forget(identity);
+		handNoticeGate.forget(identity);
+		reactionLimiter.forget(identity);
+		screenShareRequests = screenShareRequests.filter((request) => request.identity !== identity);
 		refreshRoster();
 	}
 
@@ -866,6 +933,7 @@
 
 	/** A failed connect fires Disconnected too; that one stays on the stage as an error with Retry. */
 	function handleDisconnected(reason?: DisconnectReason) {
+		reconnecting = false;
 		if (awaitingConnect || endingMeeting) return;
 		onleave(captions.lines, reason === DisconnectReason.ROOM_DELETED ? 'ended' : 'left');
 	}
@@ -877,12 +945,15 @@
 	onMount(() => {
 		const instance = new Room();
 		room = instance;
-
 		instance.on(RoomEvent.TrackSubscribed, attachRemoteTrack);
 		instance.on(RoomEvent.TrackUnsubscribed, detachRemoteTrack);
 		instance.on(RoomEvent.ParticipantConnected, handleParticipantConnected);
-		instance.on(RoomEvent.ParticipantDisconnected, removeParticipantTile);
+		instance.on(RoomEvent.ParticipantDisconnected, handleParticipantDisconnected);
 		instance.on(RoomEvent.Disconnected, handleDisconnected);
+		instance.on(RoomEvent.Reconnecting, handleReconnecting);
+		instance.on(RoomEvent.SignalReconnecting, handleReconnecting);
+		instance.on(RoomEvent.Reconnected, handleReconnected);
+		instance.on(RoomEvent.ConnectionQualityChanged, handleConnectionQualityChanged);
 		instance.on(RoomEvent.LocalTrackPublished, handleLocalTrackPublished);
 		instance.on(RoomEvent.LocalTrackUnpublished, handleLocalTrackUnpublished);
 		instance.on(RoomEvent.TrackMuted, handleTrackMuteChanged);
@@ -926,8 +997,12 @@
 			instance.off(RoomEvent.TrackSubscribed, attachRemoteTrack);
 			instance.off(RoomEvent.TrackUnsubscribed, detachRemoteTrack);
 			instance.off(RoomEvent.ParticipantConnected, handleParticipantConnected);
-			instance.off(RoomEvent.ParticipantDisconnected, removeParticipantTile);
+			instance.off(RoomEvent.ParticipantDisconnected, handleParticipantDisconnected);
 			instance.off(RoomEvent.Disconnected, handleDisconnected);
+			instance.off(RoomEvent.Reconnecting, handleReconnecting);
+			instance.off(RoomEvent.SignalReconnecting, handleReconnecting);
+			instance.off(RoomEvent.Reconnected, handleReconnected);
+			instance.off(RoomEvent.ConnectionQualityChanged, handleConnectionQualityChanged);
 			instance.off(RoomEvent.LocalTrackPublished, handleLocalTrackPublished);
 			instance.off(RoomEvent.LocalTrackUnpublished, handleLocalTrackUnpublished);
 			instance.off(RoomEvent.TrackMuted, handleTrackMuteChanged);
@@ -949,6 +1024,7 @@
 	onDestroy(() => {
 		// However the call ends — Leave, a dropped connection, closing the page — keep what was recorded.
 		void recorder.finish();
+		reconnectGrace.clear();
 		if (idleTimer) clearTimeout(idleTimer);
 		room?.disconnect();
 		speakers.stop();
@@ -1519,7 +1595,12 @@
 >
 	<div class="call-header">
 		<span class="call-header-name">{localName}</span>
-		{#if screenShareRequested}
+		{#if reconnecting}
+			<span class="call-header-notice call-header-reconnecting" role="status">
+				<Icon name="signal-wifi-error-line" size={14} />
+				{t('meet.reconnectingSelf')}
+			</span>
+		{:else if screenShareRequested}
 			<span class="call-header-notice call-header-waiting" role="status">
 				<Icon name="computer-line" size={14} />
 				{t('meet.screenShareWaiting')}
@@ -1584,6 +1665,7 @@
 				<div
 					class="call-tile call-tile-local"
 					class:call-tile-joining={connecting || connectionError}
+					class:call-tile-reconnecting={reconnecting && !connecting && !connectionError}
 					class:call-tile-hand-raised={handRaisedAt !== null}
 					class:call-tile-speaking={localSpeaking}
 					class:call-tile-featured={featuredKey === LOCAL_PERSON_TILE}
@@ -1599,7 +1681,17 @@
 				>
 					<div class="call-tile-avatar" style="background: {localColor}">{localInitials}</div>
 					<div class="call-tile-media" bind:this={localMediaEl}></div>
+					<div class="call-tile-reconnect" role="status">
+						<span class="call-tile-reconnect-spinner" aria-hidden="true"></span>
+						<span>{t('meet.reconnecting')}</span>
+					</div>
 					<div class="call-tile-status">
+						{#if localUnstable && !reconnecting}
+							<i
+								class="ri-signal-wifi-error-line call-tile-status-icon call-tile-unstable-icon"
+								title={t('meet.unstableConnection')}
+							></i>
+						{/if}
 						{#if !micEnabled}<Icon name="mic-off-line" size={14} class="call-tile-status-icon" />{/if}
 						{#if !cameraEnabled}<Icon name="camera-off-line" size={14} class="call-tile-status-icon" />{/if}
 						{#if deafened}<Icon name="volume-mute-line" size={14} class="call-tile-status-icon" />{/if}
@@ -2000,7 +2092,8 @@
 		}
 	}
 
-	.call-header-waiting {
+	.call-header-waiting,
+	.call-header-reconnecting {
 		display: inline-flex;
 		align-items: center;
 		gap: 0.5rem;
@@ -2533,6 +2626,62 @@
 		border-radius: 999px;
 		background: rgba(0, 0, 0, 0.55);
 		color: #f87171;
+	}
+
+	:global(.call-tile-unstable-icon) {
+		color: #fbbf24;
+	}
+
+	/* Stays hidden until the tile is marked reconnecting; see handleParticipantDisconnected. */
+	:global(.call-tile-reconnect) {
+		position: absolute;
+		inset: 0;
+		display: none;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 0.5rem;
+		font-size: 0.875rem;
+		font-weight: 600;
+		color: #fff;
+		background: rgba(11, 11, 13, 0.6);
+	}
+
+	:global(.call-tile-reconnecting .call-tile-reconnect) {
+		display: flex;
+	}
+
+	:global(.call-tile-reconnecting .call-tile-media) {
+		opacity: 0.4;
+	}
+
+	:global(.call-tile-reconnecting .call-tile-avatar) {
+		color: transparent;
+	}
+
+	:global(.call-tile-reconnecting .call-tile-unstable-icon) {
+		display: none;
+	}
+
+	:global(.call-tile-reconnect-spinner) {
+		width: 1.5rem;
+		height: 1.5rem;
+		border-radius: 50%;
+		border: 3px solid rgba(255, 255, 255, 0.2);
+		border-top-color: #fff;
+		animation: call-reconnect-spin 0.9s linear infinite;
+	}
+
+	@keyframes -global-call-reconnect-spin {
+		to {
+			transform: rotate(360deg);
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		:global(.call-tile-reconnect-spinner) {
+			animation: none;
+		}
 	}
 
 	:global(.call-tile-placeholder) {
