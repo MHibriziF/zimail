@@ -155,29 +155,46 @@
 		resetDone = null;
 	}
 
+	const RESET_ERRORS: Record<string, string> = {
+		own_password: 'admin.resetErrorOwn',
+		password_too_short: 'admin.resetErrorShort',
+		not_found: 'admin.resetErrorNotFound',
+		no_recovery: 'admin.resetErrorNoRecovery',
+		cooldown: 'admin.resetErrorCooldown',
+		no_provider: 'admin.resetErrorNoProvider',
+		send_failed: 'admin.resetErrorSendFailed'
+	};
+
+	function resetErrorMessage(code: unknown): string {
+		const key = typeof code === 'string' ? RESET_ERRORS[code] : undefined;
+		return key ? t(key, { min: MIN_PASSWORD_LENGTH }) : t('admin.resetFailed');
+	}
+
 	/** The server refuses resetting yourself and a link without a verified recovery address. */
 	async function resetPassword(event: SubmitEvent, userId: string) {
 		event.preventDefault();
 		resetError = '';
 		resetBusy = true;
+		// The choice can change while the request is out; report the one that was sent.
+		const method = resetMethod;
 
 		try {
 			const res = await fetch(`/api/admin/users/${userId}/password-reset`, {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify(
-					resetMethod === 'temporary' ? { method: 'temporary', password: resetTemporary } : { method: 'link' }
+					method === 'temporary' ? { method: 'temporary', password: resetTemporary } : { method: 'link' }
 				)
 			});
 			const body = await res.json().catch(() => ({}));
 			if (!res.ok) {
-				resetError = body.error ?? t('admin.resetFailed');
+				resetError = resetErrorMessage(body.code);
 				return;
 			}
 			resetDone = {
 				userId,
 				message:
-					resetMethod === 'temporary'
+					method === 'temporary'
 						? t('admin.resetDone')
 						: t('admin.resetLinkSent', { email: body.sentTo ?? '' })
 			};

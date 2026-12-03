@@ -611,27 +611,29 @@ describe('admin password reset', () => {
 
 	test('an admin cannot reset their own password here', async () => {
 		const { service } = withTarget();
-		await assert.rejects(service.resetUserPassword(admin, 'admin-1', 'temporary-123'), /own password in Settings/);
-		await assert.rejects(service.startAdminResetLink(admin, 'admin-1'), /own password in Settings/);
+		await assert.rejects(service.resetUserPassword(admin, 'admin-1', 'temporary-123'), { code: 'own_password' });
+		await assert.rejects(service.startAdminResetLink(admin, 'admin-1'), { code: 'own_password' });
 	});
 
 	test('a temporary password is held to the usual length, and the user must exist', async () => {
 		const { service } = withTarget();
-		await assert.rejects(service.resetUserPassword(admin, 'user-1', 'short'), /at least/);
-		await assert.rejects(service.resetUserPassword(admin, 'nobody', 'temporary-123'), /not found/);
+		await assert.rejects(service.resetUserPassword(admin, 'user-1', 'short'), { code: 'password_too_short' });
+		await assert.rejects(service.resetUserPassword(admin, 'nobody', 'temporary-123'), { code: 'not_found' });
 	});
 
 	test('a reset link needs a verified recovery address, then waits out the cooldown', async () => {
 		const { repo, service } = withTarget();
-		await assert.rejects(service.startAdminResetLink(admin, 'user-1'), /no verified recovery address/);
+		await assert.rejects(service.startAdminResetLink(admin, 'user-1'), { code: 'no_recovery' });
 
 		await repo.setPendingRecoveryEmail('user-1', 'ada@elsewhere.test');
 		await repo.promoteRecoveryEmail('user-1', 'ada@elsewhere.test');
 		assert.deepEqual(await service.listUserIdsWithRecovery(), ['user-1']);
 
+		await repo.insertSession('s1', 'user-1', 'tok-1', '2099-01-01');
 		const link = await service.startAdminResetLink(admin, 'user-1');
 		assert.equal(link.recoveryEmail, 'ada@elsewhere.test');
-		await assert.rejects(service.startAdminResetLink(admin, 'user-1'), /sent recently/);
+		assert.equal(await repo.getUserFromSessionByTokenHash('tok-1'), null);
+		await assert.rejects(service.startAdminResetLink(admin, 'user-1'), { code: 'cooldown' });
 		assert.equal(await service.consumeToken('password_reset', link.token), 'user-1');
 	});
 });

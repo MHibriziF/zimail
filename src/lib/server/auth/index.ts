@@ -14,6 +14,7 @@ export {
 	normalizeBackupCode,
 	sessionCookieOptions,
 	readSessionToken,
+	AdminResetError,
 	type AuthService,
 	type RecoveryStatus,
 	type TwoFactorStatus,

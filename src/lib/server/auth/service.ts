@@ -122,10 +122,22 @@ function expiryFrom(minutes: number): string {
 
 export type AdminResetLink = { user: User; recoveryEmail: string; token: string };
 
+export type AdminResetErrorCode = 'own_password' | 'password_too_short' | 'not_found' | 'no_recovery' | 'cooldown';
+
+/** A refused admin reset. The code is stable, so the page can say it in the admin's language. */
+export class AdminResetError extends Error {
+	readonly code: AdminResetErrorCode;
+
+	constructor(code: AdminResetErrorCode, message: string) {
+		super(message);
+		this.name = 'AdminResetError';
+		this.code = code;
+	}
+}
+
 /** Your own password goes through Settings, which asks for the current one. */
-export const OWN_PASSWORD_ERROR = 'Change your own password in Settings';
-export const NO_RECOVERY_ERROR = 'This user has no verified recovery address';
-export const RESET_LINK_COOLDOWN_ERROR = 'A reset link was sent recently. Try again in a few minutes';
+const ownPassword = () => new AdminResetError('own_password', 'Change your own password in Settings');
+const userNotFound = () => new AdminResetError('not_found', 'User not found');
 
 export type AuthService = {
 	countUsers(): Promise<number>;
@@ -330,34 +342,41 @@ export function createAuthService(repo: AuthRepository, { now = Date.now }: Auth
 		},
 
 		async resetUserPassword(actor, targetId, temporaryPassword) {
-			if (actor.id === targetId) throw new Error(OWN_PASSWORD_ERROR);
+			if (actor.id === targetId) throw ownPassword();
 			if (temporaryPassword.length < MIN_PASSWORD_LENGTH) {
-				throw new Error(`Password must be at least ${MIN_PASSWORD_LENGTH} characters`);
+				throw new AdminResetError(
+					'password_too_short',
+					`Password must be at least ${MIN_PASSWORD_LENGTH} characters`
+				);
 			}
 
 			const changed = await repo.setTemporaryPassword(targetId, await hashPassword(temporaryPassword));
 			const user = changed ? await repo.getUserById(targetId) : null;
-			if (!user) throw new Error('User not found');
+			if (!user) throw userNotFound();
 
 			await repo.cutSessionsAndTokens(targetId);
 			return user;
 		},
 
 		async startAdminResetLink(actor, targetId) {
-			if (actor.id === targetId) throw new Error(OWN_PASSWORD_ERROR);
+			if (actor.id === targetId) throw ownPassword();
 
 			const user = await repo.getUserById(targetId);
-			if (!user) throw new Error('User not found');
+			if (!user) throw userNotFound();
 
 			const recovery = await repo.getRecoveryStatus(targetId);
-			if (!recovery.email || !recovery.verifiedAt) throw new Error(NO_RECOVERY_ERROR);
+			if (!recovery.email || !recovery.verifiedAt) {
+				throw new AdminResetError('no_recovery', 'This user has no verified recovery address');
+			}
 
 			const cutoff = new Date(Date.now() - RESET_RESEND_COOLDOWN_MINUTES * 60_000).toISOString();
 			if (await repo.hasRecentToken(targetId, 'password_reset', cutoff)) {
-				throw new Error(RESET_LINK_COOLDOWN_ERROR);
+				throw new AdminResetError('cooldown', 'A reset link was sent recently. Try again in a few minutes');
 			}
 
 			const token = await issueToken(targetId, 'password_reset', PASSWORD_RESET_TTL_MINUTES);
+			// An admin reaching for a reset may suspect a stolen session, so it ends now, not when the link is used.
+			await repo.cutSessionsAndTokens(targetId);
 			return { user, recoveryEmail: recovery.email, token };
 		},
 
