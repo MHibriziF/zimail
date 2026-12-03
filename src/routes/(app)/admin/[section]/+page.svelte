@@ -187,8 +187,10 @@
 				)
 			});
 			const body = await res.json().catch(() => ({}));
+			// The admin may have opened another user's panel meanwhile; only this user's panel is ours to change.
+			const panelStillOurs = resetFor === userId;
 			if (!res.ok) {
-				resetError = resetErrorMessage(body.code);
+				if (panelStillOurs) resetError = resetErrorMessage(body.code);
 				return;
 			}
 			resetDone = {
@@ -198,10 +200,12 @@
 						? t('admin.resetDone')
 						: t('admin.resetLinkSent', { email: body.sentTo ?? '' })
 			};
-			resetFor = null;
-			resetTemporary = '';
+			if (panelStillOurs) {
+				resetFor = null;
+				resetTemporary = '';
+			}
 		} catch {
-			resetError = t('common.networkError');
+			if (resetFor === userId) resetError = t('common.networkError');
 		} finally {
 			resetBusy = false;
 		}
