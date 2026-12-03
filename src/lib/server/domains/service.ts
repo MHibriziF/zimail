@@ -1,5 +1,6 @@
 import type { Domain, MailAddress } from '$lib/types';
 import { cleanSignature } from '../util/signature-html';
+import { parseEmailAddress } from '../util/email-address';
 import type { EmailProvider } from '../email-provider';
 import type { DomainsRepository, NewUnroutedEmail, UnroutedEmail } from './repository';
 
@@ -21,9 +22,38 @@ export type CreateAddressInput = {
 	actorIsAdmin: boolean;
 };
 
-export type AddressUpdate = { label?: string | null; signature?: string | null };
+export type AddressUpdate = { label?: string | null; signature?: string | null; replyTo?: string | null };
 
-export type DomainsServiceErrorCode = 'reserved_address' | 'catchall_address';
+/** Characters that can't appear in a bare address, or that would turn one into a list. */
+const NOT_IN_ADDRESS = /[\s<>",;()[\]\\]/;
+
+/**
+ * One plain address, or `null` for none. Pointing an address's replies back at
+ * itself is what happens with no header at all, so that is stored as none too.
+ */
+export function cleanReplyTo(value: string | null, ownAddress: string): string | null {
+	const raw = value?.trim() ?? '';
+	if (!raw) return null;
+
+	// `Name <addr>` is unwrapped; anything else must already be the bare address,
+	// since the parser would otherwise pick one out of `a b@example.com`.
+	const address = raw.includes('<') ? parseEmailAddress(raw) : raw.toLowerCase();
+	const [local, domain, ...rest] = address.split('@');
+	const valid =
+		rest.length === 0 &&
+		Boolean(local) &&
+		Boolean(domain) &&
+		domain.includes('.') &&
+		!domain.startsWith('.') &&
+		!domain.endsWith('.') &&
+		!NOT_IN_ADDRESS.test(address);
+	if (!valid) {
+		throw new DomainsServiceError(400, 'Reply-To must be a single email address', 'invalid_reply_to');
+	}
+	return address === ownAddress.toLowerCase() ? null : address;
+}
+
+export type DomainsServiceErrorCode = 'reserved_address' | 'catchall_address' | 'invalid_reply_to';
 
 export class DomainsServiceError extends Error {
 	readonly status: number;
@@ -224,7 +254,9 @@ export function createDomainsService(deps: DomainsServiceDeps): DomainsService {
 					? (await cleanSignature(patch.signature ?? '')) || null
 					: current.signature;
 
-			await repo.updateAddressRow(userId, addressId, { label, signature });
+			const replyTo = patch.replyTo !== undefined ? cleanReplyTo(patch.replyTo, current.address) : current.reply_to;
+
+			await repo.updateAddressRow(userId, addressId, { label, signature, replyTo });
 
 			const saved = await repo.getAddressForUser(userId, addressId);
 			if (!saved) throw new DomainsServiceError(400, 'Failed to update address');

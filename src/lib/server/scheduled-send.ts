@@ -115,6 +115,7 @@ async function resolveStoredFrom(
 			address: row.from_addr,
 			label: null,
 			signature: null,
+			reply_to: null,
 			is_default: false,
 			created_at: row.created_at
 		},

@@ -97,6 +97,7 @@ export function createSmtpProvider(settings: SmtpSettings, connect: SmtpConnect 
 				from: { address: from, name: input.senderName },
 				to,
 				cc,
+				replyTo: input.from.reply_to ?? undefined,
 				subject: input.subject,
 				text: input.text,
 				html: input.html,

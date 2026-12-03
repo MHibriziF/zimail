@@ -52,7 +52,7 @@ export function createCloudflareProvider(
 				const response = await email.send({
 					to: input.to,
 					from: { email: input.from.address, name: input.senderName },
-					replyTo: input.from.address,
+					...(input.from.reply_to ? { replyTo: input.from.reply_to } : {}),
 					subject: input.subject,
 					text: input.text,
 					html: input.html,

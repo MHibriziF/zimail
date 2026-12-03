@@ -76,6 +76,8 @@ export type MailAddress = {
 	is_default: boolean;
 	/** Sign-off for this mailbox. Falls back to the account signature when empty. */
 	signature: string | null;
+	/** Where replies to mail from this address go; `null` sends no Reply-To header. */
+	reply_to: string | null;
 	created_at: string;
 };
 

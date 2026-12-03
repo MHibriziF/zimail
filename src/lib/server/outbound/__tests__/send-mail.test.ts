@@ -13,6 +13,7 @@ const from: MailAddress = {
 	label: 'Ada',
 	is_default: true,
 	signature: null,
+	reply_to: null,
 	created_at: '2026-09-01 10:00:00'
 };
 
