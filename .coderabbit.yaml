@@ -1,0 +1,66 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# CodeRabbit review settings. CLAUDE.md holds the full project rules; the
+# instructions below repeat the ones a reviewer can check from a diff.
+language: en-US
+
+reviews:
+  profile: chill
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  review_status: true
+  collapse_walkthrough: true
+  auto_review:
+    enabled: true
+    drafts: false
+  path_filters:
+    # Generated or recorded output: reviewed through its source instead.
+    - "!src/lib/server/migrations/migrations.generated.ts"
+    - "!migrations/archive/**"
+    - "!cli/__tests__/main.golden.json"
+    - "!bun.lock"
+  path_instructions:
+    - path: "**/*"
+      instructions: |
+        Zimail is self-hosted email on Cloudflare Workers (SvelteKit 2, Svelte 5 runes, D1, R2).
+        - The package manager is bun; flag any npm/npx/yarn usage or a stale lockfile.
+        - Prefer free, local implementations. Flag new paid services, and any code that
+          sends mail content to a third party.
+        - Flag anything that runs in the background or on a schedule, or adds D1 writes
+          that grow with total data instead of with what changed.
+    - path: "src/lib/server/**/*.ts"
+      instructions: |
+        - Server modules are split into repository.ts (raw D1, no rules), service.ts (rules;
+          returns outcome unions rather than throwing) and index.ts (composition root). Flag
+          routes or peer modules that reach into another module's repository.
+        - Stored timestamps are UTC without a zone; they must be parsed with parseTimestamp,
+          never `new Date(value)`.
+        - Every query on user data must be scoped by user_id.
+    - path: "src/lib/server/meet/**"
+      instructions: |
+        The meeting host is an identity, never an attribute: participant attributes are
+        self-editable. Every host check must use isHostIdentity().
+    - path: "src/lib/server/ai/**"
+      instructions: |
+        Tools the AI agent can call must never write. A tool that "does" something returns a
+        draft the user confirms. AI work must be user-triggered, not background.
+    - path: "migrations/*.sql"
+      instructions: |
+        A new migration needs its matching change in
+        src/lib/server/migrations/migrations.generated.ts (bun scripts/generate-migrations.mjs).
+        Never edit or delete files in migrations/archive.
+    - path: "messages/*.json"
+      instructions: |
+        Every key must exist in all five locales (en, id, fr, es, zh-CN). Files use CRLF line
+        endings; flag whole-file line-ending churn.
+    - path: "src/**/*.svelte"
+      instructions: |
+        Features need both UI themes: Classic (src/lib/components) and Zero (src/themes/zero).
+        User-facing strings go through t(), not hard-coded English.
+    - path: "wrangler.jsonc"
+      instructions: |
+        The DB and ATTACHMENTS binding lines must not change: deploy-button copies append their
+        IDs to those exact lines.
+
+chat:
+  auto_reply: true

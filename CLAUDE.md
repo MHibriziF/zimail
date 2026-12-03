@@ -108,8 +108,10 @@ Checks must pass before merge: Check & test, CodeQL, GitGuardian, and a
 **SonarQube quality gate that fails on any new violation**. Sonar's recurring
 complaints are nested ternaries, `replace` where `replaceAll` fits, regexes it
 scores as too complex (prefer word lists), and functions over its complexity
-threshold. PR-Agent leaves AI review suggestions — apply the good ones, then
-squash-merge once everything is green.
+threshold. CodeRabbit (`.coderabbit.yaml`) reviews PRs: free for public repos,
+but under 10 stars it only reviews when asked, so comment `@coderabbitai review`
+on a new PR. Apply its good suggestions, then squash-merge once everything is
+green.
 
 Run `bun test && bun run check` before pushing; it is cheaper than learning
 these from a red check.
