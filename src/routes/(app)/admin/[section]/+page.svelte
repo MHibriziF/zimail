@@ -486,6 +486,20 @@
 		box-shadow: 0 0 0 3px var(--color-focus-halo);
 	}
 
+	@media (max-width: 900px) {
+		.admin-tabs {
+			flex-direction: column;
+			overflow-x: visible;
+		}
+
+		.admin-tab {
+			display: flex;
+			align-items: center;
+			min-height: var(--touch-target);
+			border-radius: calc(0.625rem * var(--radius-scale, 1));
+		}
+	}
+
 	.empty {
 		margin-top: 1rem;
 		font-size: 0.8125rem;
@@ -505,13 +519,14 @@
 
 	.admin-grid {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 1.25rem;
 		margin-top: 1.25rem;
 	}
 
 	@media (min-width: 900px) {
 		.admin-grid {
-			grid-template-columns: 1fr 1fr;
+			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
 	}
 
