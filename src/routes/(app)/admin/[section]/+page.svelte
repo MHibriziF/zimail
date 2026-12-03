@@ -4,7 +4,7 @@
 	import StackHeader from '$lib/components/StackHeader.svelte';
 	import AddressField from '$lib/components/AddressField.svelte';
 	import Check from '$lib/components/Check.svelte';
-	import { APP_NAME } from '$lib/constants';
+	import { APP_NAME, MIN_PASSWORD_LENGTH } from '$lib/constants';
 	import { providerName } from '$lib/provider-copy';
 	import { ADMIN_SECTIONS, type AdminSection } from '$lib/admin-section';
 	import type { PageData } from './$types';
@@ -137,6 +137,77 @@
 			deleteError = t('common.networkError');
 		} finally {
 			deletingUser = null;
+		}
+	}
+
+	let resetFor = $state<string | null>(null);
+	let resetMethod = $state<'temporary' | 'link'>('temporary');
+	let resetTemporary = $state('');
+	let resetBusy = $state(false);
+	let resetError = $state('');
+	let resetDone = $state<{ userId: string; message: string } | null>(null);
+
+	function openReset(userId: string) {
+		resetFor = resetFor === userId ? null : userId;
+		resetMethod = 'temporary';
+		resetTemporary = '';
+		resetError = '';
+		resetDone = null;
+	}
+
+	const RESET_ERRORS: Record<string, string> = {
+		own_password: 'admin.resetErrorOwn',
+		password_too_short: 'admin.resetErrorShort',
+		not_found: 'admin.resetErrorNotFound',
+		no_recovery: 'admin.resetErrorNoRecovery',
+		cooldown: 'admin.resetErrorCooldown',
+		no_provider: 'admin.resetErrorNoProvider',
+		send_failed: 'admin.resetErrorSendFailed'
+	};
+
+	function resetErrorMessage(code: unknown): string {
+		const key = typeof code === 'string' ? RESET_ERRORS[code] : undefined;
+		return key ? t(key, { min: MIN_PASSWORD_LENGTH }) : t('admin.resetFailed');
+	}
+
+	/** The server refuses resetting yourself and a link without a verified recovery address. */
+	async function resetPassword(event: SubmitEvent, userId: string) {
+		event.preventDefault();
+		resetError = '';
+		resetBusy = true;
+		// The choice can change while the request is out; report the one that was sent.
+		const method = resetMethod;
+
+		try {
+			const res = await fetch(`/api/admin/users/${userId}/password-reset`, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify(
+					method === 'temporary' ? { method: 'temporary', password: resetTemporary } : { method: 'link' }
+				)
+			});
+			const body = await res.json().catch(() => ({}));
+			// The admin may have opened another user's panel meanwhile; only this user's panel is ours to change.
+			const panelStillOurs = resetFor === userId;
+			if (!res.ok) {
+				if (panelStillOurs) resetError = resetErrorMessage(body.code);
+				return;
+			}
+			resetDone = {
+				userId,
+				message:
+					method === 'temporary'
+						? t('admin.resetDone')
+						: t('admin.resetLinkSent', { email: body.sentTo ?? '' })
+			};
+			if (panelStillOurs) {
+				resetFor = null;
+				resetTemporary = '';
+			}
+		} catch {
+			if (resetFor === userId) resetError = t('common.networkError');
+		} finally {
+			resetBusy = false;
 		}
 	}
 
@@ -410,7 +481,18 @@
 						{#if user.id !== data.user?.id}
 							<button
 								type="button"
-								class="user-delete"
+								class="user-action"
+								class:open={resetFor === user.id}
+								title={t('admin.resetPasswordFor', { name: user.name })}
+								aria-label={t('admin.resetPasswordFor', { name: user.name })}
+								aria-expanded={resetFor === user.id}
+								onclick={() => openReset(user.id)}
+							>
+								<Icon name="lock-password-line" size={16} />
+							</button>
+							<button
+								type="button"
+								class="user-action danger"
 								title={t('admin.deleteNamed', { name: user.name })}
 								aria-label={t('admin.deleteNamed', { name: user.name })}
 								disabled={deletingUser === user.id}
@@ -418,6 +500,64 @@
 							>
 								<Icon name="delete-bin-line" size={16} />
 							</button>
+						{/if}
+						{#if resetFor === user.id}
+							<form class="reset-panel" onsubmit={(event) => resetPassword(event, user.id)}>
+								{#if data.recoverable.includes(user.id)}
+									<div class="reset-methods" role="radiogroup" aria-label={t('admin.resetPasswordFor', { name: user.name })}>
+										<button
+											type="button"
+											role="radio"
+											aria-checked={resetMethod === 'temporary'}
+											class="reset-method"
+											class:active={resetMethod === 'temporary'}
+											onclick={() => (resetMethod = 'temporary')}
+										>
+											{t('admin.resetTemporary')}
+										</button>
+										<button
+											type="button"
+											role="radio"
+											aria-checked={resetMethod === 'link'}
+											class="reset-method"
+											class:active={resetMethod === 'link'}
+											onclick={() => (resetMethod = 'link')}
+										>
+											{t('admin.resetLink')}
+										</button>
+									</div>
+								{/if}
+
+								{#if resetMethod === 'temporary'}
+									<input
+										type="text"
+										bind:value={resetTemporary}
+										required
+										minlength={MIN_PASSWORD_LENGTH}
+										autocomplete="off"
+										placeholder={t('admin.tempPasswordPlaceholder')}
+										aria-label={t('admin.tempPasswordPlaceholder')}
+										class="admin-input"
+									/>
+									<p class="reset-hint">{t('admin.resetTemporaryHint')}</p>
+								{:else}
+									<p class="reset-hint">{t('admin.resetLinkHint')}</p>
+								{/if}
+
+								{#if resetError}<p class="error">{resetError}</p>{/if}
+
+								<div class="reset-actions">
+									<button type="button" class="btn-ghost text-xs" onclick={() => (resetFor = null)}>
+										{t('common.cancel')}
+									</button>
+									<button type="submit" class="btn-primary text-xs" disabled={resetBusy}>
+										{resetMethod === 'temporary' ? t('admin.resetSubmit') : t('admin.resetSendLink')}
+									</button>
+								</div>
+							</form>
+						{/if}
+						{#if resetDone?.userId === user.id}
+							<p class="reset-done" role="status">{resetDone.message}</p>
 						{/if}
 					</li>
 				{/each}
@@ -764,7 +904,7 @@
 		color: var(--color-muted);
 	}
 
-	.user-delete {
+	.user-action {
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
@@ -780,23 +920,95 @@
 		transition: color 0.15s, background 0.15s;
 	}
 
-	.user-delete:hover:not(:disabled) {
+	.user-action:hover:not(:disabled) {
+		color: var(--color-text);
+		background: var(--color-surface-muted);
+	}
+
+	.user-action.danger:hover:not(:disabled) {
 		color: var(--color-danger);
 		background: var(--color-surface-muted);
 	}
 
-	.user-delete:focus-visible {
+	.user-action:focus-visible {
 		outline: none;
 		box-shadow: 0 0 0 3px var(--color-focus-halo);
 	}
 
-	.user-delete:disabled {
+	.user-action.open {
+		color: var(--color-text);
+		background: var(--color-surface-muted);
+	}
+
+	.user-row {
+		flex-wrap: wrap;
+	}
+
+	.reset-panel,
+	.reset-done {
+		flex-basis: 100%;
+		padding-left: 3rem;
+	}
+
+	.reset-panel {
+		display: flex;
+		flex-direction: column;
+		gap: 0.625rem;
+	}
+
+	.reset-methods {
+		display: flex;
+		gap: 0.25rem;
+	}
+
+	.reset-method {
+		padding: 0.375rem 0.75rem;
+		border: none;
+		border-radius: 9999px;
+		font-size: 0.75rem;
+		font-weight: 500;
+		color: var(--color-muted);
+		background: transparent;
+		cursor: pointer;
+	}
+
+	.reset-method.active {
+		color: var(--color-text);
+		background: var(--color-surface-muted);
+	}
+
+	.reset-method:focus-visible {
+		outline: none;
+		box-shadow: 0 0 0 3px var(--color-focus-halo);
+	}
+
+	.reset-hint,
+	.reset-done {
+		font-size: 0.75rem;
+		line-height: 1.5;
+		color: var(--color-muted);
+	}
+
+	.reset-actions {
+		display: flex;
+		justify-content: flex-end;
+		gap: 0.375rem;
+	}
+
+	@media (max-width: 900px) {
+		.reset-panel,
+		.reset-done {
+			padding-left: 0;
+		}
+	}
+
+	.user-action:disabled {
 		opacity: 0.4;
 		cursor: default;
 	}
 
 	@media (max-width: 900px) {
-		.user-delete {
+		.user-action {
 			width: var(--touch-target);
 			height: var(--touch-target);
 		}

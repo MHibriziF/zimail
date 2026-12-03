@@ -10,6 +10,7 @@ export type SecurityEvent =
 	| 'password-changed'
 	| 'password-reset'
 	| 'reset-requested'
+	| 'admin-reset'
 	| 'two-factor-enabled'
 	| 'two-factor-disabled'
 	| 'backup-codes-reissued'
@@ -27,6 +28,10 @@ const COPY: Record<SecurityEvent, { subject: string; line: string }> = {
 	'reset-requested': {
 		subject: 'Password reset requested',
 		line: 'Someone asked to reset the password on your mailbox. The link in the separate email expires shortly.'
+	},
+	'admin-reset': {
+		subject: 'An administrator reset your password',
+		line: 'An administrator gave your mailbox a temporary password and signed out every device. Sign in with the temporary password they give you, then choose your own.'
 	},
 	'two-factor-enabled': {
 		subject: 'Two-factor authentication is on',
@@ -115,18 +120,22 @@ export async function sendPasswordResetLink(
 	user: User,
 	to: string,
 	link: string,
-	ttlMinutes: number
+	ttlMinutes: number,
+	sentBy: 'user' | 'admin' = 'user'
 ): Promise<void> {
 	const from = await senderFor(db, user.id);
 	if (!from) throw new Error('No sending address is configured');
 
+	const footer =
+		sentBy === 'admin'
+			? 'An administrator sent you this link. The link works once. If you did not expect it, ignore this email — your password has not changed.'
+			: 'The link works once. If you did not ask for this, ignore this email — your password has not changed.';
 	const content = {
 		title: 'Reset your password',
 		lead: `Use the button below to set a new password for ${user.email}. You will still be asked for your authenticator code when you sign in.`,
 		details: [{ label: 'Expires', value: `${ttlMinutes} minutes from now` }],
 		action: { label: 'Set a new password', href: link },
-		footer:
-			'The link works once. If you did not ask for this, ignore this email — your password has not changed.'
+		footer
 	} satisfies EmailContent;
 
 	await sendOutboundEmail(provider, {

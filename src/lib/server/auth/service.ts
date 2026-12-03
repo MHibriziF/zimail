@@ -120,6 +120,19 @@ function expiryFrom(minutes: number): string {
 	return new Date(Date.now() + minutes * 60_000).toISOString();
 }
 
+export type AdminResetLink = { user: User; recoveryEmail: string; token: string };
+
+/**
+ * Why an admin reset was refused. Stable, so the page can say it in the admin's
+ * language. Your own password goes through Settings, which asks for the current one.
+ */
+export type AdminResetRefusal = 'own_password' | 'password_too_short' | 'not_found' | 'no_recovery' | 'cooldown';
+
+export type AdminResetOutcome<T> = { ok: true; value: T } | { ok: false; refusal: AdminResetRefusal };
+
+const refuse = (refusal: AdminResetRefusal) => ({ ok: false, refusal }) as const;
+const accept = <T>(value: T) => ({ ok: true, value }) as const;
+
 export type AuthService = {
 	countUsers(): Promise<number>;
 	getUserByEmail(email: string): Promise<(User & { passwordHash: string }) | null>;
@@ -137,6 +150,11 @@ export type AuthService = {
 	login(email: string, password: string, code?: string): Promise<LoginResult>;
 	logout(token: string): Promise<void>;
 	setUserPassword(userId: string, password: string): Promise<void>;
+	/** An admin sets a temporary password; the user is signed out and must choose their own. */
+	resetUserPassword(actor: User, targetId: string, temporaryPassword: string): Promise<AdminResetOutcome<User>>;
+	/** An admin sends the user a reset link at their verified recovery address. */
+	startAdminResetLink(actor: User, targetId: string): Promise<AdminResetOutcome<AdminResetLink>>;
+	listUserIdsWithRecovery(): Promise<string[]>;
 	setUserName(userId: string, name: string): Promise<User>;
 	setUserAdmin(actor: User, targetId: string, isAdmin: boolean): Promise<void>;
 	deleteUser(bucket: R2Bucket | undefined, actor: User, targetId: string): Promise<void>;
@@ -316,6 +334,38 @@ export function createAuthService(repo: AuthRepository, { now = Date.now }: Auth
 			// Password rotation must cut off every login path, including long-lived keys.
 			await repo.cutSessionsAndTokens(userId);
 		},
+
+		async resetUserPassword(actor, targetId, temporaryPassword) {
+			if (actor.id === targetId) return refuse('own_password');
+			if (temporaryPassword.length < MIN_PASSWORD_LENGTH) return refuse('password_too_short');
+
+			const changed = await repo.setTemporaryPassword(targetId, await hashPassword(temporaryPassword));
+			const user = changed ? await repo.getUserById(targetId) : null;
+			if (!user) return refuse('not_found');
+
+			await repo.cutSessionsAndTokens(targetId);
+			return accept(user);
+		},
+
+		async startAdminResetLink(actor, targetId) {
+			if (actor.id === targetId) return refuse('own_password');
+
+			const user = await repo.getUserById(targetId);
+			if (!user) return refuse('not_found');
+
+			const recovery = await repo.getRecoveryStatus(targetId);
+			if (!recovery.email || !recovery.verifiedAt) return refuse('no_recovery');
+
+			const cutoff = new Date(Date.now() - RESET_RESEND_COOLDOWN_MINUTES * 60_000).toISOString();
+			if (await repo.hasRecentToken(targetId, 'password_reset', cutoff)) return refuse('cooldown');
+
+			const token = await issueToken(targetId, 'password_reset', PASSWORD_RESET_TTL_MINUTES);
+			// An admin reaching for a reset may suspect a stolen session, so it ends now, not when the link is used.
+			await repo.cutSessionsAndTokens(targetId);
+			return accept({ user, recoveryEmail: recovery.email, token });
+		},
+
+		listUserIdsWithRecovery: () => repo.listUserIdsWithRecovery(),
 
 		/** Rename a login identity. Mail identities carry their own display names. */
 		async setUserName(userId, name) {

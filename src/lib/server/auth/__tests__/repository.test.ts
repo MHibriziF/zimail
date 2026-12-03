@@ -77,6 +77,15 @@ function setup(seed: Partial<UserRow>[] = []) {
 			if (u) u.password_hash = hash;
 			return u ? [u] : [];
 		}
+		if (sql === 'UPDATE users SET password_hash = ?, must_change_password = 1 WHERE id = ?') {
+			const [hash, id] = args as [string, string];
+			const u = users.find((e) => e.id === id);
+			if (u) Object.assign(u, { password_hash: hash, must_change_password: 1 });
+			return u ? [u] : [];
+		}
+		if (sql === 'SELECT id FROM users WHERE recovery_email IS NOT NULL AND recovery_email_verified_at IS NOT NULL') {
+			return users.filter((e) => e.recovery_email !== null && e.recovery_email_verified_at !== null);
+		}
 		if (sql === 'UPDATE users SET name = ? WHERE id = ?') {
 			const [name, id] = args as [string, string];
 			const u = users.find((e) => e.id === id);
@@ -355,6 +364,23 @@ describe('AuthRepository — users', () => {
 		assert.equal(await repo.updatePasswordHash('u1', 'new-hash'), true);
 		assert.equal(await repo.updatePasswordHash('missing', 'x'), false);
 		assert.equal(await repo.updateName('u1', 'New Name'), true);
+	});
+
+	test('setTemporaryPassword swaps the hash and requires a new password', async () => {
+		const { repo, users } = setup([{ id: 'u1' }]);
+		assert.equal(await repo.setTemporaryPassword('u1', 'temp-hash'), true);
+		assert.equal(users[0].password_hash, 'temp-hash');
+		assert.equal(users[0].must_change_password, 1);
+		assert.equal(await repo.setTemporaryPassword('missing', 'x'), false);
+	});
+
+	test('listUserIdsWithRecovery only counts verified addresses', async () => {
+		const { repo } = setup([
+			{ id: 'verified', recovery_email: 'a@x.test', recovery_email_verified_at: '2026-01-01' },
+			{ id: 'pending', recovery_email: null, recovery_email_pending: 'b@x.test' },
+			{ id: 'none' }
+		]);
+		assert.deepEqual(await repo.listUserIdsWithRecovery(), ['verified']);
 	});
 
 	test('listUsers returns everyone, oldest first', async () => {

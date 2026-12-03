@@ -26,6 +26,7 @@ export const load: PageServerLoad = async ({ params, locals, platform }) => {
 		addresses: [] as MailAddress[],
 		available: [] as AvailableDomain[],
 		unrouted: [] as UnroutedEmail[],
+		recoverable: [] as string[],
 		loadError: null as string | null
 	};
 	if (!platform?.env.DB) return { ...empty, loadError: 'Database unavailable' };
@@ -35,8 +36,17 @@ export const load: PageServerLoad = async ({ params, locals, platform }) => {
 		return { ...empty, unrouted: await domains.listUnroutedEmails(UNROUTED_SHOWN) };
 	}
 
-	const [users, addresses] = await Promise.all([getAuthService(platform).listUsers(), domains.listAllAddresses()]);
-	if (section === 'users') return { ...empty, users, addresses };
+	const auth = getAuthService(platform);
+	if (section === 'users') {
+		const [users, addresses, recoverable] = await Promise.all([
+			auth.listUsers(),
+			domains.listAllAddresses(),
+			auth.listUserIdsWithRecovery()
+		]);
+		return { ...empty, users, addresses, recoverable };
+	}
+
+	const [users, addresses] = await Promise.all([auth.listUsers(), domains.listAllAddresses()]);
 
 	const provider: ProviderDomains = await listAvailableDomains(
 		platform,
