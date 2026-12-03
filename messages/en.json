@@ -729,6 +729,8 @@
 		"noMobileDevices": "No mobile devices are currently connected.",
 		"unrouted": "Unrouted mail",
 		"unroutedHint": "No matching address or catch-all.",
+		"sectionsLabel": "Admin sections",
+		"unroutedEmpty": "No unrouted mail. Everything that arrived found an address or a catch-all.",
 		"addressIsLogin": "Address is their login.",
 		"displayNamePlaceholder": "Display name",
 		"tempPasswordPlaceholder": "Temporary password"

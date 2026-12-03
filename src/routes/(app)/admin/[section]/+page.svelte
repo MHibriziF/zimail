@@ -6,9 +6,16 @@
 	import Check from '$lib/components/Check.svelte';
 	import { APP_NAME } from '$lib/constants';
 	import { providerName } from '$lib/provider-copy';
+	import { ADMIN_SECTIONS, type AdminSection } from '$lib/admin-section';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
+
+	const SECTION_LABELS: Record<AdminSection, string> = {
+		domains: 'nav.domains',
+		users: 'admin.users',
+		unrouted: 'admin.unrouted'
+	};
 
 	let localPart = $state('');
 	let newUserDomainId = $state('');
@@ -188,6 +195,19 @@
 <div class="admin-page">
 	<StackHeader title={t('nav.admin')} back={false} />
 
+	<nav class="admin-tabs" aria-label={t('admin.sectionsLabel')}>
+		{#each ADMIN_SECTIONS as section (section)}
+			<a
+				href="/admin/{section}"
+				class="admin-tab"
+				class:active={data.section === section}
+				aria-current={data.section === section ? 'page' : undefined}
+			>
+				{t(SECTION_LABELS[section])}
+			</a>
+		{/each}
+	</nav>
+
 	{#if data.loadError}
 		<div class="surface-lg banner">
 			<Icon name="error-warning-line" size={16} />
@@ -195,6 +215,7 @@
 		</div>
 	{/if}
 
+	{#if data.section === 'domains'}
 	<section class="surface-lg admin-card">
 		<h2><Icon name="global-line" size={18} /> {t('nav.domains')}</h2>
 		<p class="card-hint">{t('admin.domainsHint')}</p>
@@ -305,7 +326,9 @@
 
 		{#if domainError}<p class="error">{domainError}</p>{/if}
 	</section>
+	{/if}
 
+	{#if data.section === 'users'}
 	<div class="admin-grid">
 		<section class="surface-lg admin-card">
 			<h2><Icon name="user-add-line" size={18} /> New user</h2>
@@ -403,11 +426,15 @@
 			{#if deleteError}<p class="error">{deleteError}</p>{/if}
 		</section>
 	</div>
+	{/if}
 
-	{#if data.unrouted.length > 0}
+	{#if data.section === 'unrouted'}
 		<section class="surface-lg admin-card">
 			<h2><Icon name="question-mark" size={18} /> {t('admin.unrouted')}</h2>
 			<p class="card-hint">{t('admin.unroutedHint')}</p>
+			{#if data.unrouted.length === 0}
+				<p class="empty">{t('admin.unroutedEmpty')}</p>
+			{/if}
 			<ul class="user-list">
 				{#each data.unrouted as item (item.id)}
 					<li class="user-row">
@@ -425,6 +452,44 @@
 <style>
 	.admin-page :global(.stack-header) {
 		margin-bottom: 0;
+	}
+
+	.admin-tabs {
+		display: flex;
+		gap: 0.25rem;
+		margin-top: 1rem;
+		overflow-x: auto;
+	}
+
+	.admin-tab {
+		flex-shrink: 0;
+		padding: 0.4375rem 0.875rem;
+		border-radius: 9999px;
+		font-size: 0.8125rem;
+		font-weight: 500;
+		color: var(--color-muted);
+		transition: color 0.15s, background 0.15s;
+	}
+
+	.admin-tab:hover {
+		color: var(--color-text-secondary);
+		background: var(--color-surface-muted);
+	}
+
+	.admin-tab.active {
+		color: var(--color-text);
+		background: var(--color-surface-muted);
+	}
+
+	.admin-tab:focus-visible {
+		outline: none;
+		box-shadow: 0 0 0 3px var(--color-focus-halo);
+	}
+
+	.empty {
+		margin-top: 1rem;
+		font-size: 0.8125rem;
+		color: var(--color-muted);
 	}
 
 	.banner {

@@ -729,6 +729,8 @@
 		"noMobileDevices": "No hay dispositivos móviles conectados.",
 		"unrouted": "Correo no enrutado",
 		"unroutedHint": "Sin dirección coincidente ni catch-all.",
+		"sectionsLabel": "Secciones de administración",
+		"unroutedEmpty": "No hay correo sin enrutar. Todo lo recibido encontró una dirección o un catch-all.",
 		"addressIsLogin": "La dirección es su inicio de sesión.",
 		"displayNamePlaceholder": "Nombre visible",
 		"tempPasswordPlaceholder": "Contraseña temporal"

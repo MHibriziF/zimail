@@ -164,7 +164,7 @@
 				<span>{t('nav.settings')}</span>
 			</a>
 			{#if isAdmin}
-				<a href="/admin" class="sheet-link" class:active={$page.url.pathname === '/admin'}>
+				<a href="/admin" class="sheet-link" class:active={$page.url.pathname.startsWith('/admin')}>
 					<Icon name="settings-3-line" size={20} />
 					<span>{t('nav.admin')}</span>
 				</a>
