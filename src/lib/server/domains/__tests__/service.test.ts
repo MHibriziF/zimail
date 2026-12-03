@@ -382,6 +382,67 @@ describe('sync', () => {
 	});
 });
 
+describe('refreshUnsent', () => {
+	const pending = (id: string) =>
+		domain({ id, name: `${id}.com`, status: 'pending', sending_enabled: false, receiving_enabled: false });
+
+	test('asks again only about domains that cannot send, and reports the ones that now can', async () => {
+		const sending = domain({ id: 'live', name: 'live.com', status: 'verified', sending_enabled: true });
+		const stored = [sending, pending('ready'), pending('still')];
+		const repo = fakeRepo({ domains: stored });
+		const asked: string[] = [];
+		const provider = fakeProvider([
+			{ id: 'ready', name: 'ready.com', status: 'verified', sendingEnabled: true, receivingEnabled: false },
+			{ id: 'still', name: 'still.com', status: 'pending', sendingEnabled: false, receivingEnabled: false }
+		]);
+		const getDomain = provider.getDomain;
+		provider.getDomain = (id) => {
+			asked.push(id);
+			return getDomain(id);
+		};
+		const service = createDomainsService({ repo, getProvider: () => provider });
+
+		const result = await service.refreshUnsent(stored);
+
+		assert.deepEqual(asked.sort(), ['ready', 'still']);
+		assert.deepEqual(result.nowSending, ['ready']);
+		assert.equal(result.domains.find((d) => d.id === 'ready')?.sending_enabled, true);
+	});
+
+	test('writes nothing when the provider reports the same status', async () => {
+		const stored = [pending('still')];
+		const repo = fakeRepo({ domains: stored });
+		let writes = 0;
+		const upsert = repo.upsertDomain;
+		repo.upsertDomain = (remote) => {
+			writes++;
+			return upsert(remote);
+		};
+		const provider = fakeProvider([
+			{ id: 'still', name: 'still.com', status: 'pending', sendingEnabled: false, receivingEnabled: false }
+		]);
+		const service = createDomainsService({ repo, getProvider: () => provider });
+
+		const result = await service.refreshUnsent(stored);
+
+		assert.equal(writes, 0);
+		assert.deepEqual(result.nowSending, []);
+	});
+
+	test('keeps the stored row when the provider fails', async () => {
+		const stored = [pending('ready')];
+		const service = createDomainsService({
+			repo: fakeRepo({ domains: stored }),
+			getProvider: () => {
+				throw new Error('no provider configured');
+			}
+		});
+
+		const result = await service.refreshUnsent(stored);
+		assert.deepEqual(result, { domains: stored, nowSending: [] });
+	});
+});
+
 describe('connect', () => {
 	test('fetches each id from the provider and stores it', async () => {
 		const repo = fakeRepo();
