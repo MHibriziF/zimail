@@ -83,6 +83,17 @@ function fakeRepo(
 			const found = domains.find((d) => d.id === domainId);
 			if (found) found.catchall_user_id = userId;
 		},
+		async updateDomainStatus(providerDomain: ProviderDomain) {
+			const found = domains.find((d) => d.id === providerDomain.id);
+			if (!found) return null;
+			Object.assign(found, {
+				status: providerDomain.status,
+				region: providerDomain.region ?? null,
+				sending_enabled: providerDomain.sendingEnabled,
+				receiving_enabled: providerDomain.receivingEnabled
+			});
+			return found;
+		},
 		async markDomainMissing(id) {
 			const found = domains.find((d) => d.id === id);
 			if (found) Object.assign(found, { status: 'missing', sending_enabled: false, receiving_enabled: false });
@@ -379,6 +390,87 @@ describe('sync', () => {
 			}
 		});
 		assert.deepEqual(await service.sync(), []);
+	});
+});
+
+describe('refreshUnsent', () => {
+	const pending = (id: string) =>
+		domain({ id, name: `${id}.com`, status: 'pending', sending_enabled: false, receiving_enabled: false });
+
+	test('asks again only about domains that cannot send, and reports the ones that now can', async () => {
+		const sending = domain({ id: 'live', name: 'live.com', status: 'verified', sending_enabled: true });
+		const stored = [sending, pending('ready'), pending('still')];
+		const repo = fakeRepo({ domains: stored });
+		const asked: string[] = [];
+		const provider = fakeProvider([
+			{ id: 'ready', name: 'ready.com', status: 'verified', sendingEnabled: true, receivingEnabled: false },
+			{ id: 'still', name: 'still.com', status: 'pending', sendingEnabled: false, receivingEnabled: false }
+		]);
+		const getDomain = provider.getDomain;
+		provider.getDomain = (id) => {
+			asked.push(id);
+			return getDomain(id);
+		};
+		const service = createDomainsService({ repo, getProvider: () => provider });
+
+		const result = await service.refreshUnsent(stored);
+
+		assert.deepEqual(asked.sort(), ['ready', 'still']);
+		assert.deepEqual(result.nowSending, ['ready']);
+		assert.equal(result.domains.find((d) => d.id === 'ready')?.sending_enabled, true);
+	});
+
+	test('writes nothing when the provider reports the same status', async () => {
+		const stored = [pending('still')];
+		const repo = fakeRepo({ domains: stored });
+		let writes = 0;
+		const update = repo.updateDomainStatus;
+		repo.updateDomainStatus = (remote) => {
+			writes++;
+			return update(remote);
+		};
+		const provider = fakeProvider([
+			{ id: 'still', name: 'still.com', status: 'pending', sendingEnabled: false, receivingEnabled: false }
+		]);
+		const service = createDomainsService({ repo, getProvider: () => provider });
+
+		const result = await service.refreshUnsent(stored);
+
+		assert.equal(writes, 0);
+		assert.deepEqual(result.nowSending, []);
+	});
+
+	test('drops a domain disconnected while the provider was asked, instead of reconnecting it', async () => {
+		const stored = [pending('gone')];
+		const repo = fakeRepo({ domains: [...stored] });
+		const provider = fakeProvider([
+			{ id: 'gone', name: 'gone.com', status: 'verified', sendingEnabled: true, receivingEnabled: false }
+		]);
+		const getDomain = provider.getDomain;
+		provider.getDomain = async (id) => {
+			const remote = await getDomain(id);
+			await repo.disconnectDomain(id);
+			return remote;
+		};
+		const service = createDomainsService({ repo, getProvider: () => provider });
+
+		const result = await service.refreshUnsent(stored);
+
+		assert.deepEqual(result, { domains: [], nowSending: [] });
+		assert.equal(await repo.getDomain('gone'), null);
+	});
+
+	test('keeps the stored row when the provider fails', async () => {
+		const stored = [pending('ready')];
+		const service = createDomainsService({
+			repo: fakeRepo({ domains: stored }),
+			getProvider: () => {
+				throw new Error('no provider configured');
+			}
+		});
+
+		const result = await service.refreshUnsent(stored);
+		assert.deepEqual(result, { domains: stored, nowSending: [] });
 	});
 });
 

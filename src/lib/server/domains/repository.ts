@@ -106,6 +106,8 @@ export type DomainsRepository = {
 	disconnectDomain(id: string): Promise<void>;
 	setCatchallUser(domainId: string, userId: string | null): Promise<void>;
 	markDomainMissing(id: string): Promise<void>;
+	/** Updates a connected domain's provider status; null when it is no longer connected. Never inserts. */
+	updateDomainStatus(domain: ProviderDomain): Promise<Domain | null>;
 
 	listAddressesForUser(userId: string): Promise<MailAddress[]>;
 	listAllAddresses(): Promise<MailAddress[]>;
@@ -201,6 +203,23 @@ export function createD1DomainsRepository(db: D1Database): DomainsRepository {
 				)
 				.bind(id)
 				.run();
+		},
+
+		async updateDomainStatus(domain) {
+			const row = await db
+				.prepare(
+					`UPDATE domains SET status = ?, region = ?, sending_enabled = ?, receiving_enabled = ?,
+					 synced_at = datetime('now') WHERE id = ? RETURNING *`
+				)
+				.bind(
+					domain.status,
+					domain.region ?? null,
+					domain.sendingEnabled ? 1 : 0,
+					domain.receivingEnabled ? 1 : 0,
+					domain.id
+				)
+				.first<DomainRow>();
+			return row ? mapDomain(row) : null;
 		},
 
 		async listAddressesForUser(userId) {

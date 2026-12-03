@@ -27,6 +27,7 @@ export const load: PageServerLoad = async ({ params, locals, platform }) => {
 		available: [] as AvailableDomain[],
 		unrouted: [] as UnroutedEmail[],
 		recoverable: [] as string[],
+		nowSending: [] as string[],
 		loadError: null as string | null
 	};
 	if (!platform?.env.DB) return { ...empty, loadError: 'Database unavailable' };
@@ -46,7 +47,12 @@ export const load: PageServerLoad = async ({ params, locals, platform }) => {
 		return { ...empty, users, addresses, recoverable };
 	}
 
-	const [users, addresses] = await Promise.all([auth.listUsers(), domains.listAllAddresses()]);
+	// One provider call per domain that can't send yet, only while an admin is looking (#299).
+	const [users, addresses, checked] = await Promise.all([
+		auth.listUsers(),
+		domains.listAllAddresses(),
+		domains.refreshUnsent(locals.domains)
+	]);
 
 	const provider: ProviderDomains = await listAvailableDomains(
 		platform,
@@ -55,5 +61,5 @@ export const load: PageServerLoad = async ({ params, locals, platform }) => {
 		(available) => ({ available, loadError: null }),
 		(err: unknown) => ({ available: [], loadError: providerLoadError(providerKind, err) })
 	);
-	return { ...empty, users, addresses, ...provider };
+	return { ...empty, domains: checked.domains, nowSending: checked.nowSending, users, addresses, ...provider };
 };

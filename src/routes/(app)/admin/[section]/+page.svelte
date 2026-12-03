@@ -7,9 +7,34 @@
 	import { APP_NAME, MIN_PASSWORD_LENGTH } from '$lib/constants';
 	import { providerName } from '$lib/provider-copy';
 	import { ADMIN_SECTIONS, type AdminSection } from '$lib/admin-section';
+	import { sendingBlock, type SendingBlock } from '$lib/domain-sending';
+	import { invalidateAll } from '$app/navigation';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
+
+	const SENDING_BLOCK_COPY: Record<SendingBlock, string> = {
+		not_started: 'admin.sendingNotStarted',
+		pending: 'admin.sendingPending',
+		failed: 'admin.sendingFailed',
+		disabled: 'admin.sendingDisabled',
+		missing: 'admin.sendingMissing'
+	};
+
+	// The load asks the provider again about every domain that can't send yet.
+	const nowSendingNames = $derived(
+		data.domains.filter((domain) => data.nowSending.includes(domain.id)).map((domain) => domain.name)
+	);
+	let checking = $state(false);
+
+	async function checkAgain() {
+		checking = true;
+		try {
+			await invalidateAll();
+		} finally {
+			checking = false;
+		}
+	}
 
 	const SECTION_LABELS: Record<AdminSection, string> = {
 		domains: 'nav.domains',
@@ -291,8 +316,17 @@
 		<h2><Icon name="global-line" size={18} /> {t('nav.domains')}</h2>
 		<p class="card-hint">{t('admin.domainsHint')}</p>
 
+		{#each nowSendingNames as name (name)}
+			<div class="now-sending" role="status">
+				<Icon name="checkbox-circle-line" size={16} />
+				<span>{t('admin.canSendNow', { domain: name })}</span>
+				<a href="/settings/connections" class="btn-ghost text-xs">{t('admin.addAddress')}</a>
+			</div>
+		{/each}
+
 		<ul class="domain-list">
 			{#each data.domains as domain (domain.id)}
+				{@const block = sendingBlock(domain)}
 				<li class="domain-item">
 					<div class="domain-head">
 						<div class="min-w-0">
@@ -346,6 +380,21 @@
 						</div>
 					</div>
 
+					{#if block}
+						<div class="sending-block" role="status">
+							<p>
+								<Icon name="time-line" size={13} />
+								{t(SENDING_BLOCK_COPY[block], {
+									domain: domain.name,
+									provider: providerName(data.providerKind)
+								})}
+							</p>
+							<button type="button" class="btn-ghost text-xs" disabled={checking} onclick={checkAgain}>
+								<Icon name="refresh-line" size={14} />
+								{checking ? t('admin.checking') : t('admin.checkAgain')}
+							</button>
+						</div>
+					{/if}
 					{#if !domain.receiving_enabled}
 						<p class="hint">
 							<Icon name="information-line" size={13} />
@@ -796,6 +845,46 @@
 		font-size: 0.75rem;
 		line-height: 1.5;
 		color: var(--color-muted);
+	}
+
+	.sending-block {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: 0.5rem 0.75rem;
+		margin-top: 0.75rem;
+		padding: 0.625rem 0.75rem;
+		border-radius: calc(0.625rem * var(--radius-scale, 1));
+		font-size: 0.8125rem;
+		line-height: 1.5;
+		color: var(--color-text-secondary);
+		background: var(--color-surface-muted);
+	}
+
+	.sending-block p {
+		display: flex;
+		align-items: flex-start;
+		gap: 0.375rem;
+		flex: 1;
+		min-width: 12rem;
+	}
+
+	.now-sending {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+		margin-top: 1rem;
+		padding: 0.625rem 0.75rem;
+		border-radius: calc(0.625rem * var(--radius-scale, 1));
+		font-size: 0.8125rem;
+		color: var(--tone-good-fg);
+		background: var(--tone-good-bg);
+	}
+
+	.now-sending span {
+		flex: 1;
 	}
 
 	.connect-block {

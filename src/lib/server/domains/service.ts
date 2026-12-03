@@ -1,7 +1,7 @@
 import type { Domain, MailAddress } from '$lib/types';
 import { cleanSignature } from '../util/signature-html';
 import { parseEmailAddress } from '../util/email-address';
-import type { EmailProvider } from '../email-provider';
+import type { EmailProvider, ProviderDomain } from '../email-provider';
 import type { DomainsRepository, NewUnroutedEmail, UnroutedEmail } from './repository';
 
 export type InboundRoute = {
@@ -97,6 +97,12 @@ export type DomainsService = {
 	sync(): Promise<Domain[]>;
 	connect(providerDomainIds: string[]): Promise<Domain[]>;
 	refreshDomain(id: string): Promise<Domain>;
+	/**
+	 * Asks the provider again about each domain that can't send yet, writing only
+	 * those whose status changed. Provider errors leave the stored row as it was,
+	 * and a domain disconnected meanwhile is dropped rather than reconnected.
+	 */
+	refreshUnsent(domains: Domain[]): Promise<{ domains: Domain[]; nowSending: string[] }>;
 	disconnectDomain(id: string): Promise<void>;
 	setCatchallUser(domainId: string, userId: string | null): Promise<void>;
 
@@ -123,6 +129,15 @@ export type DomainsServiceDeps = {
 	 */
 	getProvider?: () => EmailProvider;
 };
+
+function providerStatusChanged(stored: Domain, remote: ProviderDomain): boolean {
+	return (
+		stored.status !== remote.status ||
+		stored.sending_enabled !== remote.sendingEnabled ||
+		stored.receiving_enabled !== remote.receivingEnabled ||
+		stored.region !== (remote.region ?? null)
+	);
+}
 
 function requireProvider(deps: DomainsServiceDeps): EmailProvider {
 	if (!deps.getProvider) {
@@ -191,6 +206,28 @@ export function createDomainsService(deps: DomainsServiceDeps): DomainsService {
 		},
 
 		refreshDomain: (id) => connectOne(id),
+
+		async refreshUnsent(domains) {
+			const nowSending: string[] = [];
+			const refreshed: Array<Domain | null> = await Promise.all(
+				domains.map(async (domain) => {
+					if (domain.sending_enabled) return domain;
+
+					let remote: ProviderDomain;
+					try {
+						remote = await requireProvider(deps).getDomain(domain.id);
+					} catch {
+						return domain;
+					}
+					if (!providerStatusChanged(domain, remote)) return domain;
+
+					const updated = await repo.updateDomainStatus(remote);
+					if (updated?.sending_enabled) nowSending.push(updated.id);
+					return updated;
+				})
+			);
+			return { domains: refreshed.filter((domain): domain is Domain => domain !== null), nowSending };
+		},
 		disconnectDomain: (id) => repo.disconnectDomain(id),
 		setCatchallUser: (domainId, userId) => repo.setCatchallUser(domainId, userId),
 
