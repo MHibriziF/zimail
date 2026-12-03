@@ -79,6 +79,16 @@ function fakeRepo(overrides: Partial<AuthRepository> = {}) {
 			u.passwordHash = passwordHash;
 			return true;
 		},
+		async setTemporaryPassword(userId, passwordHash) {
+			const u = users.get(userId);
+			if (!u) return false;
+			u.passwordHash = passwordHash;
+			u.must_change_password = true;
+			return true;
+		},
+		async listUserIdsWithRecovery() {
+			return [...recovery].filter(([, status]) => status.email && status.verifiedAt).map(([id]) => id);
+		},
 		async cutSessionsAndTokens(userId) {
 			for (const [hash, uid] of sessions) if (uid === userId) sessions.delete(hash);
 			const row = throttle.get(userId);
@@ -575,6 +585,54 @@ describe('setUserPassword', () => {
 
 		await service.setUserPassword('user-1', 'new-password-123');
 		assert.equal(await repo.getUserFromSessionByTokenHash('tok-1'), null);
+	});
+});
+
+describe('admin password reset', () => {
+	const admin = { ...user(), id: 'admin-1', email: 'root@example.com', is_admin: true };
+
+	function withTarget() {
+		const fake = fakeRepo();
+		fake.addUser({ ...user(), passwordHash: 'old' });
+		fake.addUser({ ...admin, passwordHash: 'h' });
+		return { ...fake, service: createAuthService(fake.repo) };
+	}
+
+	test('a temporary password signs them out and makes them choose their own', async () => {
+		const { repo, service } = withTarget();
+		await repo.insertSession('s1', 'user-1', 'tok-1', '2099-01-01');
+
+		const reset = await service.resetUserPassword(admin, 'user-1', 'temporary-123');
+
+		assert.equal(reset.must_change_password, true);
+		assert.equal(await repo.getUserFromSessionByTokenHash('tok-1'), null);
+		assert.equal((await service.login('ada@example.com', 'temporary-123')).ok, true);
+	});
+
+	test('an admin cannot reset their own password here', async () => {
+		const { service } = withTarget();
+		await assert.rejects(service.resetUserPassword(admin, 'admin-1', 'temporary-123'), /own password in Settings/);
+		await assert.rejects(service.startAdminResetLink(admin, 'admin-1'), /own password in Settings/);
+	});
+
+	test('a temporary password is held to the usual length, and the user must exist', async () => {
+		const { service } = withTarget();
+		await assert.rejects(service.resetUserPassword(admin, 'user-1', 'short'), /at least/);
+		await assert.rejects(service.resetUserPassword(admin, 'nobody', 'temporary-123'), /not found/);
+	});
+
+	test('a reset link needs a verified recovery address, then waits out the cooldown', async () => {
+		const { repo, service } = withTarget();
+		await assert.rejects(service.startAdminResetLink(admin, 'user-1'), /no verified recovery address/);
+
+		await repo.setPendingRecoveryEmail('user-1', 'ada@elsewhere.test');
+		await repo.promoteRecoveryEmail('user-1', 'ada@elsewhere.test');
+		assert.deepEqual(await service.listUserIdsWithRecovery(), ['user-1']);
+
+		const link = await service.startAdminResetLink(admin, 'user-1');
+		assert.equal(link.recoveryEmail, 'ada@elsewhere.test');
+		await assert.rejects(service.startAdminResetLink(admin, 'user-1'), /sent recently/);
+		assert.equal(await service.consumeToken('password_reset', link.token), 'user-1');
 	});
 });
 

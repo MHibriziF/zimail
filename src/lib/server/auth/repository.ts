@@ -83,6 +83,10 @@ export type AuthRepository = {
 	listUsers(): Promise<User[]>;
 	insertUser(user: NewUser): Promise<void>;
 	updatePasswordHash(userId: string, passwordHash: string): Promise<boolean>;
+	/** An admin's reset: a temporary password the user must replace when they next sign in. */
+	setTemporaryPassword(userId: string, passwordHash: string): Promise<boolean>;
+	/** Users with a verified recovery address, who can be sent a reset link. */
+	listUserIdsWithRecovery(): Promise<string[]>;
 	/**
 	 * Password rotation must cut off every login path, including long-lived keys.
 	 * It also lifts any sign-in lock, so a reset gets a locked-out owner back in.
@@ -209,6 +213,21 @@ export function createD1AuthRepository(db: D1Database): AuthRepository {
 				.bind(passwordHash, userId)
 				.run();
 			return (result.meta.changes ?? 0) > 0;
+		},
+
+		async setTemporaryPassword(userId, passwordHash) {
+			const result = await db
+				.prepare('UPDATE users SET password_hash = ?, must_change_password = 1 WHERE id = ?')
+				.bind(passwordHash, userId)
+				.run();
+			return (result.meta.changes ?? 0) > 0;
+		},
+
+		async listUserIdsWithRecovery() {
+			const { results } = await db
+				.prepare('SELECT id FROM users WHERE recovery_email IS NOT NULL AND recovery_email_verified_at IS NOT NULL')
+				.all<{ id: string }>();
+			return results.map((row) => row.id);
 		},
 
 		async cutSessionsAndTokens(userId) {

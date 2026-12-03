@@ -120,6 +120,13 @@ function expiryFrom(minutes: number): string {
 	return new Date(Date.now() + minutes * 60_000).toISOString();
 }
 
+export type AdminResetLink = { user: User; recoveryEmail: string; token: string };
+
+/** Your own password goes through Settings, which asks for the current one. */
+export const OWN_PASSWORD_ERROR = 'Change your own password in Settings';
+export const NO_RECOVERY_ERROR = 'This user has no verified recovery address';
+export const RESET_LINK_COOLDOWN_ERROR = 'A reset link was sent recently. Try again in a few minutes';
+
 export type AuthService = {
 	countUsers(): Promise<number>;
 	getUserByEmail(email: string): Promise<(User & { passwordHash: string }) | null>;
@@ -137,6 +144,11 @@ export type AuthService = {
 	login(email: string, password: string, code?: string): Promise<LoginResult>;
 	logout(token: string): Promise<void>;
 	setUserPassword(userId: string, password: string): Promise<void>;
+	/** An admin sets a temporary password; the user is signed out and must choose their own. */
+	resetUserPassword(actor: User, targetId: string, temporaryPassword: string): Promise<User>;
+	/** An admin sends the user a reset link at their verified recovery address. */
+	startAdminResetLink(actor: User, targetId: string): Promise<AdminResetLink>;
+	listUserIdsWithRecovery(): Promise<string[]>;
 	setUserName(userId: string, name: string): Promise<User>;
 	setUserAdmin(actor: User, targetId: string, isAdmin: boolean): Promise<void>;
 	deleteUser(bucket: R2Bucket | undefined, actor: User, targetId: string): Promise<void>;
@@ -316,6 +328,40 @@ export function createAuthService(repo: AuthRepository, { now = Date.now }: Auth
 			// Password rotation must cut off every login path, including long-lived keys.
 			await repo.cutSessionsAndTokens(userId);
 		},
+
+		async resetUserPassword(actor, targetId, temporaryPassword) {
+			if (actor.id === targetId) throw new Error(OWN_PASSWORD_ERROR);
+			if (temporaryPassword.length < MIN_PASSWORD_LENGTH) {
+				throw new Error(`Password must be at least ${MIN_PASSWORD_LENGTH} characters`);
+			}
+
+			const changed = await repo.setTemporaryPassword(targetId, await hashPassword(temporaryPassword));
+			const user = changed ? await repo.getUserById(targetId) : null;
+			if (!user) throw new Error('User not found');
+
+			await repo.cutSessionsAndTokens(targetId);
+			return user;
+		},
+
+		async startAdminResetLink(actor, targetId) {
+			if (actor.id === targetId) throw new Error(OWN_PASSWORD_ERROR);
+
+			const user = await repo.getUserById(targetId);
+			if (!user) throw new Error('User not found');
+
+			const recovery = await repo.getRecoveryStatus(targetId);
+			if (!recovery.email || !recovery.verifiedAt) throw new Error(NO_RECOVERY_ERROR);
+
+			const cutoff = new Date(Date.now() - RESET_RESEND_COOLDOWN_MINUTES * 60_000).toISOString();
+			if (await repo.hasRecentToken(targetId, 'password_reset', cutoff)) {
+				throw new Error(RESET_LINK_COOLDOWN_ERROR);
+			}
+
+			const token = await issueToken(targetId, 'password_reset', PASSWORD_RESET_TTL_MINUTES);
+			return { user, recoveryEmail: recovery.email, token };
+		},
+
+		listUserIdsWithRecovery: () => repo.listUserIdsWithRecovery(),
 
 		/** Rename a login identity. Mail identities carry their own display names. */
 		async setUserName(userId, name) {
