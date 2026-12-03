@@ -696,6 +696,7 @@
 		"sendingPending": "{domain} ne peut pas encore envoyer : {provider} vérifie encore ses enregistrements DNS. Cela prend en général quelques minutes, parfois quelques heures.",
 		"sendingFailed": "{domain} ne peut pas envoyer : la vérification a échoué chez {provider}. Vérifiez ses enregistrements DNS, puis réessayez.",
 		"sendingDisabled": "{domain} est vérifié, mais l’envoi est désactivé pour ce domaine chez {provider}.",
+		"sendingMissing": "{domain} ne peut pas envoyer : il a été supprimé de {provider}. Ajoutez-le à nouveau là-bas puis vérifiez, ou déconnectez-le ici.",
 		"checkAgain": "Vérifier à nouveau",
 		"checking": "Vérification…",
 		"canSendNow": "{domain} peut maintenant envoyer.",

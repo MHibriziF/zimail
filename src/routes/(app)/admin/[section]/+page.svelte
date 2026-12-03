@@ -17,7 +17,8 @@
 		not_started: 'admin.sendingNotStarted',
 		pending: 'admin.sendingPending',
 		failed: 'admin.sendingFailed',
-		disabled: 'admin.sendingDisabled'
+		disabled: 'admin.sendingDisabled',
+		missing: 'admin.sendingMissing'
 	};
 
 	// The load asks the provider again about every domain that can't send yet.

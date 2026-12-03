@@ -83,6 +83,17 @@ function fakeRepo(
 			const found = domains.find((d) => d.id === domainId);
 			if (found) found.catchall_user_id = userId;
 		},
+		async updateDomainStatus(providerDomain: ProviderDomain) {
+			const found = domains.find((d) => d.id === providerDomain.id);
+			if (!found) return null;
+			Object.assign(found, {
+				status: providerDomain.status,
+				region: providerDomain.region ?? null,
+				sending_enabled: providerDomain.sendingEnabled,
+				receiving_enabled: providerDomain.receivingEnabled
+			});
+			return found;
+		},
 		async markDomainMissing(id) {
 			const found = domains.find((d) => d.id === id);
 			if (found) Object.assign(found, { status: 'missing', sending_enabled: false, receiving_enabled: false });
@@ -413,10 +424,10 @@ describe('refreshUnsent', () => {
 		const stored = [pending('still')];
 		const repo = fakeRepo({ domains: stored });
 		let writes = 0;
-		const upsert = repo.upsertDomain;
-		repo.upsertDomain = (remote) => {
+		const update = repo.updateDomainStatus;
+		repo.updateDomainStatus = (remote) => {
 			writes++;
-			return upsert(remote);
+			return update(remote);
 		};
 		const provider = fakeProvider([
 			{ id: 'still', name: 'still.com', status: 'pending', sendingEnabled: false, receivingEnabled: false }
@@ -427,6 +438,26 @@ describe('refreshUnsent', () => {
 
 		assert.equal(writes, 0);
 		assert.deepEqual(result.nowSending, []);
+	});
+
+	test('drops a domain disconnected while the provider was asked, instead of reconnecting it', async () => {
+		const stored = [pending('gone')];
+		const repo = fakeRepo({ domains: [...stored] });
+		const provider = fakeProvider([
+			{ id: 'gone', name: 'gone.com', status: 'verified', sendingEnabled: true, receivingEnabled: false }
+		]);
+		const getDomain = provider.getDomain;
+		provider.getDomain = async (id) => {
+			const remote = await getDomain(id);
+			await repo.disconnectDomain(id);
+			return remote;
+		};
+		const service = createDomainsService({ repo, getProvider: () => provider });
+
+		const result = await service.refreshUnsent(stored);
+
+		assert.deepEqual(result, { domains: [], nowSending: [] });
+		assert.equal(await repo.getDomain('gone'), null);
 	});
 
 	test('keeps the stored row when the provider fails', async () => {

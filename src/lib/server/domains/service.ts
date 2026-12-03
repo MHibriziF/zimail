@@ -99,7 +99,8 @@ export type DomainsService = {
 	refreshDomain(id: string): Promise<Domain>;
 	/**
 	 * Asks the provider again about each domain that can't send yet, writing only
-	 * those whose status changed. Provider errors leave the stored row as it was.
+	 * those whose status changed. Provider errors leave the stored row as it was,
+	 * and a domain disconnected meanwhile is dropped rather than reconnected.
 	 */
 	refreshUnsent(domains: Domain[]): Promise<{ domains: Domain[]; nowSending: string[] }>;
 	disconnectDomain(id: string): Promise<void>;
@@ -208,7 +209,7 @@ export function createDomainsService(deps: DomainsServiceDeps): DomainsService {
 
 		async refreshUnsent(domains) {
 			const nowSending: string[] = [];
-			const refreshed = await Promise.all(
+			const refreshed: Array<Domain | null> = await Promise.all(
 				domains.map(async (domain) => {
 					if (domain.sending_enabled) return domain;
 
@@ -220,12 +221,12 @@ export function createDomainsService(deps: DomainsServiceDeps): DomainsService {
 					}
 					if (!providerStatusChanged(domain, remote)) return domain;
 
-					const updated = await repo.upsertDomain(remote);
-					if (updated.sending_enabled) nowSending.push(updated.id);
+					const updated = await repo.updateDomainStatus(remote);
+					if (updated?.sending_enabled) nowSending.push(updated.id);
 					return updated;
 				})
 			);
-			return { domains: refreshed, nowSending };
+			return { domains: refreshed.filter((domain): domain is Domain => domain !== null), nowSending };
 		},
 		disconnectDomain: (id) => repo.disconnectDomain(id),
 		setCatchallUser: (domainId, userId) => repo.setCatchallUser(domainId, userId),

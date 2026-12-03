@@ -696,6 +696,7 @@
 		"sendingPending": "{domain} can’t send yet: {provider} is still verifying its DNS records. This usually takes minutes, sometimes a few hours.",
 		"sendingFailed": "{domain} can’t send: verification failed at {provider}. Check its DNS records there, then check again.",
 		"sendingDisabled": "{domain} is verified, but sending is turned off for it at {provider}.",
+		"sendingMissing": "{domain} can’t send: it was removed from {provider}. Add it there again and check again, or disconnect it here.",
 		"checkAgain": "Check again",
 		"checking": "Checking…",
 		"canSendNow": "{domain} can send now.",

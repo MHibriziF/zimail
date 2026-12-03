@@ -90,6 +90,13 @@ function setup(seed: { domains?: DomainRow[]; addresses?: AddressRow[]; unrouted
 			}
 			return [];
 		}
+		if (sql.startsWith('UPDATE domains SET status = ?, region = ?')) {
+			const [status, region, sendingEnabled, receivingEnabled, id] = args as [string, string | null, number, number, string];
+			const row = domains.find((row) => row.id === id);
+			if (!row) return [];
+			Object.assign(row, { status, region, sending_enabled: sendingEnabled, receiving_enabled: receivingEnabled, synced_at: 'now' });
+			return [row];
+		}
 		if (sql.startsWith("UPDATE domains SET status = 'missing'")) {
 			const row = domains.find((row) => row.id === args[0]);
 			if (row) Object.assign(row, { status: 'missing', sending_enabled: 0, receiving_enabled: 0 });
@@ -224,6 +231,18 @@ describe('DomainsRepository — domains', () => {
 		assert.equal(domains.length, 1);
 		assert.equal(saved.status, 'active');
 		assert.equal(saved.sending_enabled, true);
+	});
+
+	test('updateDomainStatus updates a connected domain and never inserts one', async () => {
+		const { repo, domains } = setup({ domains: [domainRow({ status: 'pending', sending_enabled: 0 })] });
+		const remote = { id: 'domain-1', name: 'example.com', status: 'verified', sendingEnabled: true, receivingEnabled: true };
+
+		const saved = await repo.updateDomainStatus(remote);
+		assert.equal(saved?.status, 'verified');
+		assert.equal(domains[0].sending_enabled, 1);
+
+		assert.equal(await repo.updateDomainStatus({ ...remote, id: 'gone' }), null);
+		assert.equal(domains.length, 1);
 	});
 
 	test('markDomainMissing flags the domain without deleting it', async () => {

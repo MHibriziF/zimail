@@ -13,5 +13,6 @@ test('each provider status says what is in the way', () => {
 	assert.equal(block('failed'), 'failed');
 	assert.equal(block('temporary_failure'), 'failed');
 	assert.equal(block('verified'), 'disabled');
+	assert.equal(block('missing'), 'missing');
 	assert.equal(block('something_new'), 'pending');
 });

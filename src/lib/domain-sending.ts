@@ -1,7 +1,7 @@
 import type { Domain } from '$lib/types';
 
 /** Why a connected domain can't send yet (#299). */
-export type SendingBlock = 'not_started' | 'pending' | 'failed' | 'disabled';
+export type SendingBlock = 'not_started' | 'pending' | 'failed' | 'disabled' | 'missing';
 
 /**
  * Read from the provider's verification status. Only Resend reports anything
@@ -15,6 +15,8 @@ export function sendingBlock(domain: Pick<Domain, 'status' | 'sending_enabled'>)
 			return 'disabled';
 		case 'not_started':
 			return 'not_started';
+		case 'missing':
+			return 'missing';
 		case 'failed':
 		case 'temporary_failure':
 			return 'failed';
