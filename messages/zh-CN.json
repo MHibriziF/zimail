@@ -729,6 +729,8 @@
 		"noMobileDevices": "当前没有已连接的移动设备。",
 		"unrouted": "未路由邮件",
 		"unroutedHint": "没有匹配的地址或 catch-all。",
+		"sectionsLabel": "管理分区",
+		"unroutedEmpty": "没有未路由的邮件。所有收到的邮件都找到了地址或全收地址。",
 		"addressIsLogin": "该地址即他们的登录账号。",
 		"displayNamePlaceholder": "显示名称",
 		"tempPasswordPlaceholder": "临时密码"

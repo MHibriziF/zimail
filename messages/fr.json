@@ -729,6 +729,8 @@
 		"noMobileDevices": "Aucun appareil mobile n’est actuellement connecté.",
 		"unrouted": "Courrier non routé",
 		"unroutedHint": "Aucune adresse correspondante ni catch-all.",
+		"sectionsLabel": "Sections d’administration",
+		"unroutedEmpty": "Aucun courrier non distribué. Tout ce qui est arrivé a trouvé une adresse ou un catch-all.",
 		"addressIsLogin": "L’adresse est leur identifiant.",
 		"displayNamePlaceholder": "Nom affiché",
 		"tempPasswordPlaceholder": "Mot de passe temporaire"

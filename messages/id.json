@@ -729,6 +729,8 @@
 		"noMobileDevices": "Saat ini tidak ada perangkat seluler yang terhubung.",
 		"unrouted": "Surel tidak terarah",
 		"unroutedHint": "Tidak ada alamat yang cocok maupun catch-all.",
+		"sectionsLabel": "Bagian admin",
+		"unroutedEmpty": "Tidak ada surat tak tersalurkan. Semua surat yang masuk menemukan alamat atau catch-all.",
 		"addressIsLogin": "Alamatnya adalah akun masuk mereka.",
 		"displayNamePlaceholder": "Nama tampilan",
 		"tempPasswordPlaceholder": "Kata sandi sementara"
