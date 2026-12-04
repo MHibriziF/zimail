@@ -1,6 +1,8 @@
 import { json, type RequestHandler } from '@sveltejs/kit';
 import { ProviderError } from '$lib/server/context';
 import { getDomainsService } from '$lib/server/domains';
+import { getAuthService } from '$lib/server/auth';
+import { getAuditService } from '$lib/server/audit';
 
 /** PATCH — set the catch-all owner or re-sync status from the active provider. */
 export const PATCH: RequestHandler = async ({ params, request, locals, platform }) => {
@@ -31,7 +33,15 @@ export const PATCH: RequestHandler = async ({ params, request, locals, platform 
 	}
 
 	if (body.catchallUserId !== undefined) {
-		await domains.setCatchallUser(domain.id, body.catchallUserId || null);
+		const catchallUserId = body.catchallUserId || null;
+		await domains.setCatchallUser(domain.id, catchallUserId);
+		const owner = catchallUserId ? await getAuthService(platform).getUserById(catchallUserId) : null;
+		await getAuditService(platform).record(
+			locals.user,
+			'domain.catchall',
+			{ id: domain.id, label: domain.name },
+			{ userId: catchallUserId, user: owner?.email ?? null }
+		);
 	}
 
 	return json({ domain: await domains.getDomain(domain.id) });
@@ -43,6 +53,11 @@ export const DELETE: RequestHandler = async ({ params, locals, platform }) => {
 		return json({ error: 'Forbidden' }, { status: 403 });
 	}
 
-	await getDomainsService(platform).disconnectDomain(params.id!);
+	const domains = getDomainsService(platform);
+	const domain = await domains.getDomain(params.id!);
+	await domains.disconnectDomain(params.id!);
+	if (domain) {
+		await getAuditService(platform).record(locals.user, 'domain.disconnect', { id: domain.id, label: domain.name });
+	}
 	return json({ ok: true });
 };

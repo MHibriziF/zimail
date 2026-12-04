@@ -8,6 +8,7 @@ import {
 	type AuthService
 } from '$lib/server/auth';
 import { getEmailProvider } from '$lib/server/context';
+import { getAuditService } from '$lib/server/audit';
 import { notifySecurityEvent, sendPasswordResetLink } from '$lib/server/outbound/security-notice';
 
 type ResetBody = { method?: unknown; password?: unknown };
@@ -41,6 +42,7 @@ async function resetWithTemporary(ctx: ResetContext, password: unknown) {
 	const outcome = await ctx.auth.resetUserPassword(ctx.actor, ctx.targetId, password);
 	if (!outcome.ok) return refused(outcome.refusal);
 	const user = outcome.value;
+	await getAuditService(ctx.platform).record(ctx.actor, 'user.password_reset', { id: user.id, label: user.email }, { method: 'temporary' });
 
 	// The reset has happened; a mail provider that isn't set up must not undo it.
 	try {
@@ -62,6 +64,13 @@ async function sendResetLink(ctx: ResetContext) {
 	const outcome = await ctx.auth.startAdminResetLink(ctx.actor, ctx.targetId);
 	if (!outcome.ok) return refused(outcome.refusal);
 	const reset = outcome.value;
+	// The user is already signed out at this point, so it is recorded even if the mail then fails.
+	await getAuditService(ctx.platform).record(
+		ctx.actor,
+		'user.password_reset',
+		{ id: reset.user.id, label: reset.user.email },
+		{ method: 'link' }
+	);
 
 	const link = `${ctx.origin}/reset?token=${encodeURIComponent(reset.token)}`;
 	try {

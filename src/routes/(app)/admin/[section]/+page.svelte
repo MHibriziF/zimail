@@ -8,7 +8,10 @@
 	import { providerName } from '$lib/provider-copy';
 	import { ADMIN_SECTIONS, type AdminSection } from '$lib/admin-section';
 	import { sendingBlock, type SendingBlock } from '$lib/domain-sending';
-	import { invalidateAll } from '$app/navigation';
+	import { goto, invalidateAll } from '$app/navigation';
+	import { page } from '$app/stores';
+	import { formatFullDate } from '$lib/utils/date';
+	import { ADMIN_ACTIONS, AUDIT_RETENTION_DAYS, isAdminAction, type AdminAction, type AuditEntry } from '$lib/admin-audit';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -27,6 +30,63 @@
 	);
 	let checking = $state(false);
 
+	const ACTION_LABELS: Record<AdminAction, string> = {
+		'user.create': 'admin.auditFilterUserCreate',
+		'user.delete': 'admin.auditFilterUserDelete',
+		'user.password_reset': 'admin.auditFilterPasswordReset',
+		'user.role': 'admin.auditFilterRole',
+		'domain.connect': 'admin.auditFilterDomainConnect',
+		'domain.disconnect': 'admin.auditFilterDomainDisconnect',
+		'domain.catchall': 'admin.auditFilterCatchall'
+	};
+
+	const RESET_SENTENCES: Record<string, string> = {
+		temporary: 'admin.auditPasswordTemporary',
+		link: 'admin.auditPasswordLink',
+		set: 'admin.auditPasswordSet'
+	};
+
+	/** The translation key for what happened; the detail picks between wordings. */
+	function sentenceKey(entry: AuditEntry): string {
+		const detail = entry.detail ?? {};
+		switch (entry.action) {
+			case 'user.create':
+				return detail.isAdmin ? 'admin.auditUserCreateAdmin' : 'admin.auditUserCreate';
+			case 'user.delete':
+				return 'admin.auditUserDelete';
+			case 'user.password_reset':
+				return RESET_SENTENCES[String(detail.method)] ?? 'admin.auditPasswordSet';
+			case 'user.role':
+				return detail.isAdmin ? 'admin.auditRoleGranted' : 'admin.auditRoleRevoked';
+			case 'domain.connect':
+				return 'admin.auditDomainConnect';
+			case 'domain.disconnect':
+				return 'admin.auditDomainDisconnect';
+			case 'domain.catchall':
+				return detail.userId ? 'admin.auditCatchallSet' : 'admin.auditCatchallCleared';
+		}
+	}
+
+	function describe(entry: AuditEntry): string {
+		return t(sentenceKey(entry), {
+			target: entry.targetLabel ?? entry.targetId ?? '?',
+			user: String(entry.detail?.user ?? entry.detail?.userId ?? '?')
+		});
+	}
+
+	function activityHref(action: string | null, pageNumber: number): string {
+		const params = new URLSearchParams();
+		if (action) params.set('action', action);
+		if (pageNumber > 1) params.set('page', String(pageNumber));
+		const query = params.toString();
+		return query ? `/admin/activity?${query}` : '/admin/activity';
+	}
+
+	function filterActivity(event: Event) {
+		const value = (event.currentTarget as HTMLSelectElement).value;
+		goto(activityHref(isAdminAction(value) ? value : null, 1));
+	}
+
 	async function checkAgain() {
 		checking = true;
 		try {
@@ -39,7 +99,8 @@
 	const SECTION_LABELS: Record<AdminSection, string> = {
 		domains: 'nav.domains',
 		users: 'admin.users',
-		unrouted: 'admin.unrouted'
+		unrouted: 'admin.unrouted',
+		activity: 'admin.activity'
 	};
 
 	let localPart = $state('');
@@ -617,6 +678,59 @@
 	</div>
 	{/if}
 
+	{#if data.section === 'activity'}
+		<section class="surface-lg admin-card">
+			<h2><Icon name="history-line" size={18} /> {t('admin.activity')}</h2>
+			<p class="card-hint">{t('admin.activityHint', { days: AUDIT_RETENTION_DAYS })}</p>
+
+			<label class="activity-filter">
+				<span>{t('admin.auditFilterLabel')}</span>
+				<select value={data.activity.action ?? ''} onchange={filterActivity}>
+					<option value="">{t('admin.auditFilterAll')}</option>
+					{#each ADMIN_ACTIONS as action (action)}
+						<option value={action}>{t(ACTION_LABELS[action])}</option>
+					{/each}
+				</select>
+			</label>
+
+			{#if data.activity.entries.length === 0}
+				<p class="empty">{t('admin.activityEmpty')}</p>
+			{/if}
+			<ul class="user-list">
+				{#each data.activity.entries as entry (entry.id)}
+					<li class="user-row">
+						<div class="min-w-0 flex-1">
+							<p class="user-name">{describe(entry)}</p>
+							<p class="user-email">
+								{entry.actorEmail} ·
+								<time datetime={entry.createdAt}>
+									{formatFullDate(entry.createdAt, $page.data.locale, $page.data.timeZone ?? undefined)}
+								</time>
+							</p>
+						</div>
+					</li>
+				{/each}
+			</ul>
+
+			{#if data.activity.page > 1 || data.activity.hasMore}
+				<nav class="activity-pages" aria-label={t('admin.activityPages')}>
+					{#if data.activity.page > 1}
+						<a class="btn-ghost text-xs" href={activityHref(data.activity.action, data.activity.page - 1)}>
+							<Icon name="arrow-left-s-line" size={14} />
+							{t('admin.activityNewer')}
+						</a>
+					{/if}
+					{#if data.activity.hasMore}
+						<a class="btn-ghost text-xs" href={activityHref(data.activity.action, data.activity.page + 1)}>
+							{t('admin.activityOlder')}
+							<Icon name="arrow-right-s-line" size={14} />
+						</a>
+					{/if}
+				</nav>
+			{/if}
+		</section>
+	{/if}
+
 	{#if data.section === 'unrouted'}
 		<section class="surface-lg admin-card">
 			<h2><Icon name="question-mark" size={18} /> {t('admin.unrouted')}</h2>
@@ -845,6 +959,33 @@
 		font-size: 0.75rem;
 		line-height: 1.5;
 		color: var(--color-muted);
+	}
+
+	.activity-filter {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 0.5rem 0.75rem;
+		margin-top: 1rem;
+		font-size: 0.8125rem;
+		color: var(--color-text-secondary);
+	}
+
+	.activity-filter select {
+		width: auto;
+		min-width: 12rem;
+		max-width: 100%;
+	}
+
+	.activity-pages {
+		display: flex;
+		justify-content: space-between;
+		gap: 0.5rem;
+		margin-top: 1rem;
+	}
+
+	.activity-pages a:last-child {
+		margin-left: auto;
 	}
 
 	.sending-block {

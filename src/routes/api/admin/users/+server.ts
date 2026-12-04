@@ -1,6 +1,7 @@
 import { json, type RequestHandler } from '@sveltejs/kit';
 import { getAuthService } from '$lib/server/auth';
 import { getDomainsService } from '$lib/server/domains';
+import { getAuditService } from '$lib/server/audit';
 
 export const GET: RequestHandler = async ({ locals, platform }) => {
 	if (!locals.user?.is_admin) {
@@ -75,6 +76,12 @@ export const POST: RequestHandler = async ({ request, locals, platform }) => {
 			actorIsAdmin: true
 		});
 
+		await getAuditService(platform).record(
+			locals.user,
+			'user.create',
+			{ id: user.id, label: user.email },
+			{ isAdmin: user.is_admin }
+		);
 		return json({ user, address }, { status: 201 });
 	} catch (error) {
 		if (createdUserId) {

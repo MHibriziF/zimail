@@ -1,5 +1,6 @@
 import { json, type RequestHandler } from '@sveltejs/kit';
 import { getAuthService } from '$lib/server/auth';
+import { getAuditService } from '$lib/server/audit';
 
 export const PATCH: RequestHandler = async ({ params, request, locals, platform }) => {
 	if (!locals.user?.is_admin) {
@@ -25,13 +26,19 @@ export const PATCH: RequestHandler = async ({ params, request, locals, platform 
 		return json({ error: 'Password is required' }, { status: 400 });
 	}
 
+	const audit = getAuditService(platform);
+	const target = await auth.getUserById(params.id!);
+	const auditTarget = { id: params.id!, label: target?.email ?? null };
+
 	try {
 		if (hasRole) {
 			await auth.setUserAdmin(locals.user, params.id!, body.isAdmin as boolean);
+			await audit.record(locals.user, 'user.role', auditTarget, { isAdmin: body.isAdmin as boolean });
 		}
 
 		if (hasPassword) {
 			await auth.setUserPassword(params.id!, body.password as string);
+			await audit.record(locals.user, 'user.password_reset', auditTarget, { method: 'set' });
 		}
 
 		return json({ ok: true });
@@ -51,7 +58,13 @@ export const DELETE: RequestHandler = async ({ params, locals, platform }) => {
 	if (!platform?.env.DB) return json({ error: 'Database unavailable' }, { status: 503 });
 
 	try {
-		await getAuthService(platform).deleteUser(platform.env.ATTACHMENTS, locals.user, params.id!);
+		const auth = getAuthService(platform);
+		const target = await auth.getUserById(params.id!);
+		await auth.deleteUser(platform.env.ATTACHMENTS, locals.user, params.id!);
+		await getAuditService(platform).record(locals.user, 'user.delete', {
+			id: params.id!,
+			label: target?.email ?? null
+		});
 		return json({ ok: true });
 	} catch (error) {
 		return json(

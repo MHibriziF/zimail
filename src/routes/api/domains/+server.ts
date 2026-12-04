@@ -8,6 +8,7 @@ import {
 	providerLoadError
 } from '$lib/server/context';
 import { getDomainsService } from '$lib/server/domains';
+import { getAuditService } from '$lib/server/audit';
 
 /** The provider turning the request down is a 400; it failing, or anything else, is a 502. */
 function listFailureStatus(error: unknown): number {
@@ -96,6 +97,10 @@ export const POST: RequestHandler = async ({ request, locals, platform }) => {
 
 	try {
 		const connected = await domains.connect(ids);
+		const audit = getAuditService(platform);
+		for (const domain of connected) {
+			await audit.record(locals.user, 'domain.connect', { id: domain.id, label: domain.name });
+		}
 		return json({ connected, domains: await domains.listConnected() }, { status: 201 });
 	} catch (error) {
 		const message =

@@ -51,6 +51,10 @@ export const MIGRATIONS: PlannedMigration[] = [
 		sql: "-- Where replies to mail from this address should go (#296), e.g. a no-reply@\n-- address pointing at support@. NULL means no Reply-To header at all.\nALTER TABLE addresses ADD COLUMN reply_to TEXT;\n"
 	},
 	{
+		name: "0063_admin_audit.sql",
+		sql: "-- What admins did, and to whom (#297). Names are copied at write time, so an\n-- entry about a deleted user still reads. No foreign keys for the same reason.\n-- Never holds a password or token.\nCREATE TABLE IF NOT EXISTS admin_audit (\n\tid TEXT PRIMARY KEY,\n\tactor_id TEXT NOT NULL,\n\tactor_email TEXT NOT NULL,\n\taction TEXT NOT NULL,\n\ttarget_id TEXT,\n\ttarget_label TEXT,\n\tdetail TEXT,\n\tcreated_at TEXT NOT NULL DEFAULT (datetime('now'))\n);\n\n-- Newest-first paging and the trim of rows past the retention window.\nCREATE INDEX IF NOT EXISTS idx_admin_audit_created ON admin_audit (created_at);\n"
+	},
+	{
 		name: "0001_init.sql",
 		archived: true,
 		sql: "CREATE TABLE users (\n\tid TEXT PRIMARY KEY,\n\temail TEXT NOT NULL UNIQUE COLLATE NOCASE,\n\tname TEXT NOT NULL,\n\tpassword_hash TEXT NOT NULL,\n\tis_admin INTEGER NOT NULL DEFAULT 0,\n\tcreated_at TEXT NOT NULL DEFAULT (datetime('now'))\n);\n\nCREATE TABLE sessions (\n\tid TEXT PRIMARY KEY,\n\tuser_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,\n\ttoken_hash TEXT NOT NULL UNIQUE,\n\texpires_at TEXT NOT NULL,\n\tcreated_at TEXT NOT NULL DEFAULT (datetime('now'))\n);\n\nCREATE TABLE emails (\n\tid TEXT PRIMARY KEY,\n\tuser_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,\n\tdirection TEXT NOT NULL CHECK (direction IN ('inbound', 'outbound')),\n\tfrom_addr TEXT NOT NULL,\n\tto_addr TEXT NOT NULL,\n\tsubject TEXT NOT NULL,\n\tbody_text TEXT,\n\tbody_html TEXT,\n\tmessage_id TEXT,\n\tin_reply_to TEXT,\n\tis_read INTEGER NOT NULL DEFAULT 0,\n\tcreated_at TEXT NOT NULL DEFAULT (datetime('now'))\n);\n\nCREATE INDEX idx_emails_user_created ON emails(user_id, created_at DESC);\nCREATE INDEX idx_sessions_token ON sessions(token_hash);\n"
