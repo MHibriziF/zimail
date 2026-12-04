@@ -198,6 +198,23 @@ exec curl --fail -sS --data-binary @- \
   -H "X-Envelope-To: $1" https://mail.example.com/api/webhooks/inbound
 ```
 
+### Switching providers
+
+You can move an install to another provider without losing anything, for
+example from Resend to an SMTP relay as you grow. Addresses, stored mail and
+catch-alls stay where they are.
+
+1. Set up the domain with the new provider, then set its settings and
+   `EMAIL_PROVIDER`, and deploy.
+2. In **Admin → Domains**, the domain is listed under the new provider. Click
+   **Connect**. That links the existing domain to the new provider rather than
+   adding a second one. The move is recorded under **Admin → Activity**.
+3. Send yourself a test.
+
+Mail sent before the switch keeps the delivery status it already had. Receiving
+depends only on where the domain's MX points, so move the MX when you are ready.
+Don't disconnect the old domain first: disconnecting deletes its addresses.
+
 ## Manual setup
 
 Only needed if you cannot run the wizard.

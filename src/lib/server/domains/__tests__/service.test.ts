@@ -6,8 +6,10 @@ import type { DomainsRepository, MatchedAddress } from '../repository';
 import { createDomainsService, DomainsServiceError } from '../service';
 
 function domain(overrides: Partial<Domain> = {}): Domain {
+	const id = overrides.id ?? 'domain-1';
 	return {
-		id: 'domain-1',
+		id,
+		provider_domain_id: id,
 		name: 'example.com',
 		status: 'active',
 		region: null,
@@ -61,9 +63,10 @@ function fakeRepo(
 			return domains.find((d) => d.name === name) ?? null;
 		},
 		async upsertDomain(providerDomain: ProviderDomain) {
-			const existing = domains.find((d) => d.id === providerDomain.id);
+			const existing = domains.find((d) => d.name === providerDomain.name);
 			const updated = domain({
-				id: providerDomain.id,
+				id: existing?.id ?? providerDomain.id,
+				provider_domain_id: providerDomain.id,
 				name: providerDomain.name,
 				status: providerDomain.status,
 				region: providerDomain.region ?? null,
@@ -83,8 +86,8 @@ function fakeRepo(
 			const found = domains.find((d) => d.id === domainId);
 			if (found) found.catchall_user_id = userId;
 		},
-		async updateDomainStatus(providerDomain: ProviderDomain) {
-			const found = domains.find((d) => d.id === providerDomain.id);
+		async updateDomainStatus(id: string, providerDomain: ProviderDomain) {
+			const found = domains.find((d) => d.id === id);
 			if (!found) return null;
 			Object.assign(found, {
 				status: providerDomain.status,
@@ -425,9 +428,9 @@ describe('refreshUnsent', () => {
 		const repo = fakeRepo({ domains: stored });
 		let writes = 0;
 		const update = repo.updateDomainStatus;
-		repo.updateDomainStatus = (remote) => {
+		repo.updateDomainStatus = (id, remote) => {
 			writes++;
-			return update(remote);
+			return update(id, remote);
 		};
 		const provider = fakeProvider([
 			{ id: 'still', name: 'still.com', status: 'pending', sendingEnabled: false, receivingEnabled: false }
@@ -471,6 +474,59 @@ describe('refreshUnsent', () => {
 
 		const result = await service.refreshUnsent(stored);
 		assert.deepEqual(result, { domains: stored, nowSending: [] });
+	});
+});
+
+describe('moving a domain to another provider (#309)', () => {
+	const resendLinked = () =>
+		domain({ id: 're_123', provider_domain_id: 're_123', name: 'example.com', catchall_user_id: 'user-1' });
+	const smtpDomain: ProviderDomain = {
+		id: 'example.com',
+		name: 'example.com',
+		status: 'verified',
+		sendingEnabled: true,
+		receivingEnabled: true
+	};
+	const address: MailAddress = {
+		id: 'addr-1',
+		user_id: 'user-1',
+		domain_id: 're_123',
+		address: 'me@example.com'
+	} as MailAddress;
+
+	test('connecting the same name from the new provider keeps the row, its id and its addresses', async () => {
+		const repo = fakeRepo({ domains: [resendLinked()], addresses: [address] });
+		const service = createDomainsService({ repo, getProvider: () => fakeProvider([smtpDomain]) });
+
+		const [moved] = await service.connect(['example.com']);
+
+		assert.equal(moved.id, 're_123');
+		assert.equal(moved.provider_domain_id, 'example.com');
+		assert.equal(moved.catchall_user_id, 'user-1');
+		assert.equal((await service.listConnected()).length, 1);
+		assert.deepEqual(
+			(await service.listAllAddresses()).map((a) => a.domain_id),
+			['re_123']
+		);
+	});
+
+	test('status checks after the move ask the new provider by its own id', async () => {
+		const repo = fakeRepo({ domains: [resendLinked()] });
+		const asked: string[] = [];
+		const provider = fakeProvider([smtpDomain]);
+		const getDomain = provider.getDomain;
+		provider.getDomain = (id) => {
+			asked.push(id);
+			return getDomain(id);
+		};
+		const service = createDomainsService({ repo, getProvider: () => provider });
+
+		await service.connect(['example.com']);
+		await service.refreshDomain('re_123');
+		await service.sync();
+
+		assert.deepEqual(asked, ['example.com', 'example.com']);
+		assert.equal((await service.getDomain('re_123'))?.status, 'verified');
 	});
 });
 

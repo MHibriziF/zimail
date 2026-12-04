@@ -4,6 +4,7 @@ import type { ProviderDomain } from '../email-provider';
 
 type DomainRow = {
 	id: string;
+	provider_domain_id: string | null;
 	name: string;
 	status: string;
 	region: string | null;
@@ -63,6 +64,7 @@ export type NewUnroutedEmail = {
 function mapDomain(row: DomainRow): Domain {
 	return {
 		id: row.id,
+		provider_domain_id: row.provider_domain_id ?? row.id,
 		name: row.name,
 		status: row.status,
 		region: row.region,
@@ -102,12 +104,16 @@ export type DomainsRepository = {
 	listConnected(): Promise<Domain[]>;
 	getDomain(id: string): Promise<Domain | null>;
 	getDomainByName(name: string): Promise<Domain | null>;
+	/**
+	 * Connects a provider's domain. A name that is already connected keeps its row
+	 * (and so its addresses and mail) and is linked to this provider's id instead.
+	 */
 	upsertDomain(domain: ProviderDomain): Promise<Domain>;
 	disconnectDomain(id: string): Promise<void>;
 	setCatchallUser(domainId: string, userId: string | null): Promise<void>;
 	markDomainMissing(id: string): Promise<void>;
 	/** Updates a connected domain's provider status; null when it is no longer connected. Never inserts. */
-	updateDomainStatus(domain: ProviderDomain): Promise<Domain | null>;
+	updateDomainStatus(id: string, domain: ProviderDomain): Promise<Domain | null>;
 
 	listAddressesForUser(userId: string): Promise<MailAddress[]>;
 	listAllAddresses(): Promise<MailAddress[]>;
@@ -153,21 +159,32 @@ export function createD1DomainsRepository(db: D1Database): DomainsRepository {
 		},
 
 		async upsertDomain(domain) {
-			await db
+			const name = domain.name.toLowerCase();
+			const linked = await db
 				.prepare(
-					`INSERT INTO domains (id, name, status, region, sending_enabled, receiving_enabled, synced_at)
-					 VALUES (?, ?, ?, ?, ?, ?, datetime('now'))
-					 ON CONFLICT(id) DO UPDATE SET
-						name = excluded.name,
-						status = excluded.status,
-						region = excluded.region,
-						sending_enabled = excluded.sending_enabled,
-						receiving_enabled = excluded.receiving_enabled,
-						synced_at = excluded.synced_at`
+					`UPDATE domains SET provider_domain_id = ?, status = ?, region = ?, sending_enabled = ?,
+					 receiving_enabled = ?, synced_at = datetime('now') WHERE name = ? RETURNING *`
 				)
 				.bind(
 					domain.id,
-					domain.name.toLowerCase(),
+					domain.status,
+					domain.region ?? null,
+					domain.sendingEnabled ? 1 : 0,
+					domain.receivingEnabled ? 1 : 0,
+					name
+				)
+				.first<DomainRow>();
+			if (linked) return mapDomain(linked);
+
+			await db
+				.prepare(
+					`INSERT INTO domains (id, provider_domain_id, name, status, region, sending_enabled, receiving_enabled, synced_at)
+					 VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'))`
+				)
+				.bind(
+					domain.id,
+					domain.id,
+					name,
 					domain.status,
 					domain.region ?? null,
 					domain.sendingEnabled ? 1 : 0,
@@ -205,7 +222,7 @@ export function createD1DomainsRepository(db: D1Database): DomainsRepository {
 				.run();
 		},
 
-		async updateDomainStatus(domain) {
+		async updateDomainStatus(id, domain) {
 			const row = await db
 				.prepare(
 					`UPDATE domains SET status = ?, region = ?, sending_enabled = ?, receiving_enabled = ?,
@@ -216,7 +233,7 @@ export function createD1DomainsRepository(db: D1Database): DomainsRepository {
 					domain.region ?? null,
 					domain.sendingEnabled ? 1 : 0,
 					domain.receivingEnabled ? 1 : 0,
-					domain.id
+					id
 				)
 				.first<DomainRow>();
 			return row ? mapDomain(row) : null;

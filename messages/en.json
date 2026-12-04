@@ -767,6 +767,8 @@
 		"auditDomainDisconnect": "Disconnected {target}",
 		"auditCatchallSet": "Sent unmatched mail for {target} to {user}",
 		"auditCatchallCleared": "Turned off the catch-all for {target}",
+		"auditFilterDomainRelink": "Domains moved to another provider",
+		"auditDomainRelink": "Moved {target} to {provider}",
 		"resetPasswordFor": "Reset {name}’s password",
 		"resetTemporary": "Temporary password",
 		"resetLink": "Email a reset link",

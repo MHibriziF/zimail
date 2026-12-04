@@ -12,6 +12,7 @@
 	import { page } from '$app/stores';
 	import { formatFullDate } from '$lib/utils/date';
 	import { ADMIN_ACTIONS, AUDIT_RETENTION_DAYS, isAdminAction, type AdminAction, type AuditEntry } from '$lib/admin-audit';
+	import type { EmailProviderKind } from '$lib/types';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -37,6 +38,7 @@
 		'user.role': 'admin.auditFilterRole',
 		'domain.connect': 'admin.auditFilterDomainConnect',
 		'domain.disconnect': 'admin.auditFilterDomainDisconnect',
+		'domain.relink': 'admin.auditFilterDomainRelink',
 		'domain.catchall': 'admin.auditFilterCatchall'
 	};
 
@@ -62,6 +64,8 @@
 				return 'admin.auditDomainConnect';
 			case 'domain.disconnect':
 				return 'admin.auditDomainDisconnect';
+			case 'domain.relink':
+				return 'admin.auditDomainRelink';
 			case 'domain.catchall':
 				return detail.userId ? 'admin.auditCatchallSet' : 'admin.auditCatchallCleared';
 		}
@@ -70,7 +74,8 @@
 	function describe(entry: AuditEntry): string {
 		return t(sentenceKey(entry), {
 			target: entry.targetLabel ?? entry.targetId ?? '?',
-			user: String(entry.detail?.user ?? entry.detail?.userId ?? '?')
+			user: String(entry.detail?.user ?? entry.detail?.userId ?? '?'),
+			provider: entry.detail?.provider ? providerName(entry.detail.provider as EmailProviderKind) : ''
 		});
 	}
 

@@ -186,9 +186,9 @@ export function createDomainsService(deps: DomainsServiceDeps): DomainsService {
 			const byId = new Map(remote.map((domain) => [domain.id, domain]));
 
 			for (const domain of connected) {
-				const match = byId.get(domain.id);
+				const match = byId.get(domain.provider_domain_id);
 				if (match) {
-					await repo.upsertDomain(match);
+					await repo.updateDomainStatus(domain.id, match);
 				} else {
 					await repo.markDomainMissing(domain.id);
 				}
@@ -205,7 +205,14 @@ export function createDomainsService(deps: DomainsServiceDeps): DomainsService {
 			return connected;
 		},
 
-		refreshDomain: (id) => connectOne(id),
+		async refreshDomain(id) {
+			const domain = await repo.getDomain(id);
+			if (!domain) throw new Error('Domain not connected');
+			const remote = await requireProvider(deps).getDomain(domain.provider_domain_id);
+			const updated = await repo.updateDomainStatus(domain.id, remote);
+			if (!updated) throw new Error('Domain not connected');
+			return updated;
+		},
 
 		async refreshUnsent(domains) {
 			const nowSending: string[] = [];
@@ -215,13 +222,13 @@ export function createDomainsService(deps: DomainsServiceDeps): DomainsService {
 
 					let remote: ProviderDomain;
 					try {
-						remote = await requireProvider(deps).getDomain(domain.id);
+						remote = await requireProvider(deps).getDomain(domain.provider_domain_id);
 					} catch {
 						return domain;
 					}
 					if (!providerStatusChanged(domain, remote)) return domain;
 
-					const updated = await repo.updateDomainStatus(remote);
+					const updated = await repo.updateDomainStatus(domain.id, remote);
 					if (updated?.sending_enabled) nowSending.push(updated.id);
 					return updated;
 				})
