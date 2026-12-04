@@ -85,6 +85,7 @@ export function hasProviderConfigured(platform: PlatformLike): boolean {
 	}
 }
 
+/** `connectedIds` are provider ids, so a domain linked to another provider shows as available to move here. */
 export async function listAvailableDomains(
 	platform: PlatformLike,
 	connectedIds: Iterable<string> = []

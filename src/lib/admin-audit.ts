@@ -6,6 +6,7 @@ export const ADMIN_ACTIONS = [
 	'user.role',
 	'domain.connect',
 	'domain.disconnect',
+	'domain.relink',
 	'domain.catchall'
 ] as const;
 

@@ -66,7 +66,7 @@ export const load: PageServerLoad = async ({ params, url, locals, platform }) =>
 
 	const provider: ProviderDomains = await listAvailableDomains(
 		platform,
-		locals.domains.map((domain) => domain.id)
+		locals.domains.map((domain) => domain.provider_domain_id)
 	).then(
 		(available) => ({ available, loadError: null }),
 		(err: unknown) => ({ available: [], loadError: providerLoadError(providerKind, err) })

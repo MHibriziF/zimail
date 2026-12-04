@@ -767,6 +767,8 @@
 		"auditDomainDisconnect": "断开了 {target}",
 		"auditCatchallSet": "将 {target} 的未匹配邮件转给 {user}",
 		"auditCatchallCleared": "关闭了 {target} 的全收地址",
+		"auditFilterDomainRelink": "迁移到其他服务商的域名",
+		"auditDomainRelink": "已将 {target} 迁移到 {provider}",
 		"resetPasswordFor": "重置 {name} 的密码",
 		"resetTemporary": "临时密码",
 		"resetLink": "发送重置链接",

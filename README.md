@@ -198,6 +198,30 @@ exec curl --fail -sS --data-binary @- \
   -H "X-Envelope-To: $1" https://mail.example.com/api/webhooks/inbound
 ```
 
+### Switching providers
+
+You can move an install to another provider without losing anything, for
+example from Resend to an SMTP relay as you grow. Addresses, stored mail and
+catch-alls stay where they are.
+
+1. Set up the domain with the new provider, then set its settings and
+   `EMAIL_PROVIDER`, and deploy.
+2. In **Admin → Domains**, the domain is listed under the new provider. Click
+   **Connect**. That links the existing domain to the new provider rather than
+   adding a second one. The move is recorded under **Admin → Activity**.
+   Between Cloudflare and SMTP there is nothing to move, because both know a
+   domain by its name: the domain shows as connected, so click **Re-sync**
+   instead.
+3. Send yourself a test.
+4. Set up receiving for the new provider before you move the MX. For Resend
+   that is its webhook, for Cloudflare its Email Routing catch-all, and for SMTP
+   a host that posts raw MIME to the inbound webhook with
+   `INBOUND_WEBHOOK_SECRET` set (see [Choosing a mail provider](#choosing-a-mail-provider)).
+   Then move the MX and send yourself a message from outside.
+
+Mail sent before the switch keeps the delivery status it already had. Don't
+disconnect the old domain first: disconnecting deletes its addresses.
+
 ## Manual setup
 
 Only needed if you cannot run the wizard.

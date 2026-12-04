@@ -767,6 +767,8 @@
 		"auditDomainDisconnect": "Memutus {target}",
 		"auditCatchallSet": "Mengarahkan email tak dikenal untuk {target} ke {user}",
 		"auditCatchallCleared": "Mematikan catch-all untuk {target}",
+		"auditFilterDomainRelink": "Domain dipindah ke penyedia lain",
+		"auditDomainRelink": "Memindahkan {target} ke {provider}",
 		"resetPasswordFor": "Atur ulang kata sandi {name}",
 		"resetTemporary": "Kata sandi sementara",
 		"resetLink": "Kirim tautan atur ulang",

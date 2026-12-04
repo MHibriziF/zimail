@@ -41,6 +41,8 @@ export type MailStatus = DeliveryStatus | 'draft' | 'scheduled';
 
 export type Domain = {
 	id: string;
+	/** The mail provider's id for this domain; changes when the domain moves to another provider (#309). */
+	provider_domain_id: string;
 	name: string;
 	status: string;
 	region: string | null;

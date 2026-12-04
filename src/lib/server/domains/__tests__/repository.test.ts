@@ -5,6 +5,7 @@ import { createD1DomainsRepository } from '../repository';
 
 type DomainRow = {
 	id: string;
+	provider_domain_id: string | null;
 	name: string;
 	status: string;
 	region: string | null;
@@ -40,6 +41,7 @@ type UnroutedRow = {
 function domainRow(overrides: Partial<DomainRow> = {}): DomainRow {
 	return {
 		id: 'domain-1',
+		provider_domain_id: 'domain-1',
 		name: 'example.com',
 		status: 'active',
 		region: null,
@@ -71,8 +73,30 @@ function setup(seed: { domains?: DomainRow[]; addresses?: AddressRow[]; unrouted
 		if (sql.startsWith('SELECT * FROM domains')) {
 			return [...domains].sort((a, b) => a.created_at.localeCompare(b.created_at));
 		}
+		if (sql.startsWith('UPDATE domains SET provider_domain_id = ?')) {
+			const [providerId, status, region, sendingEnabled, receivingEnabled, name] = args as [
+				string,
+				string,
+				string | null,
+				number,
+				number,
+				string
+			];
+			const row = domains.find((row) => row.name === name);
+			if (!row) return [];
+			Object.assign(row, {
+				provider_domain_id: providerId,
+				status,
+				region,
+				sending_enabled: sendingEnabled,
+				receiving_enabled: receivingEnabled,
+				synced_at: 'now'
+			});
+			return [row];
+		}
 		if (sql.startsWith('INSERT INTO domains')) {
-			const [id, name, status, region, sendingEnabled, receivingEnabled] = args as [
+			const [id, providerId, name, status, region, sendingEnabled, receivingEnabled] = args as [
+				string,
 				string,
 				string,
 				string,
@@ -80,19 +104,42 @@ function setup(seed: { domains?: DomainRow[]; addresses?: AddressRow[]; unrouted
 				number,
 				number
 			];
+			// ON CONFLICT(id): a concurrent connect of the same domain inserted it first.
 			const existing = domains.find((row) => row.id === id);
 			if (existing) {
-				Object.assign(existing, { name, status, region, sending_enabled: sendingEnabled, receiving_enabled: receivingEnabled, synced_at: 'now' });
-			} else {
-				domains.push(
-					domainRow({ id, name, status, region, sending_enabled: sendingEnabled, receiving_enabled: receivingEnabled, synced_at: 'now' })
-				);
+				Object.assign(existing, {
+					provider_domain_id: providerId,
+					status,
+					region,
+					sending_enabled: sendingEnabled,
+					receiving_enabled: receivingEnabled
+				});
+				return [];
 			}
+			domains.push(
+				domainRow({
+					id,
+					provider_domain_id: providerId,
+					name,
+					status,
+					region,
+					sending_enabled: sendingEnabled,
+					receiving_enabled: receivingEnabled,
+					synced_at: 'now'
+				})
+			);
 			return [];
 		}
 		if (sql.startsWith('UPDATE domains SET status = ?, region = ?')) {
-			const [status, region, sendingEnabled, receivingEnabled, id] = args as [string, string | null, number, number, string];
-			const row = domains.find((row) => row.id === id);
+			const [status, region, sendingEnabled, receivingEnabled, id, providerId] = args as [
+				string,
+				string | null,
+				number,
+				number,
+				string,
+				string
+			];
+			const row = domains.find((row) => row.id === id && (row.provider_domain_id ?? row.id) === providerId);
 			if (!row) return [];
 			Object.assign(row, { status, region, sending_enabled: sendingEnabled, receiving_enabled: receivingEnabled, synced_at: 'now' });
 			return [row];
@@ -237,12 +284,37 @@ describe('DomainsRepository — domains', () => {
 		const { repo, domains } = setup({ domains: [domainRow({ status: 'pending', sending_enabled: 0 })] });
 		const remote = { id: 'domain-1', name: 'example.com', status: 'verified', sendingEnabled: true, receivingEnabled: true };
 
-		const saved = await repo.updateDomainStatus(remote);
+		const saved = await repo.updateDomainStatus('domain-1', 'domain-1', remote);
 		assert.equal(saved?.status, 'verified');
 		assert.equal(domains[0].sending_enabled, 1);
 
-		assert.equal(await repo.updateDomainStatus({ ...remote, id: 'gone' }), null);
+		assert.equal(await repo.updateDomainStatus('gone', 'gone', remote), null);
+		// Linked to another provider since the status was read: left alone.
+		assert.equal(await repo.updateDomainStatus('domain-1', 'old-provider-id', { ...remote, status: 'failed' }), null);
+		assert.equal(domains[0].status, 'verified');
 		assert.equal(domains.length, 1);
+	});
+
+	test('upsertDomain links a known name to the new provider id instead of adding a row', async () => {
+		const { repo, domains } = setup({ domains: [domainRow({ id: 're_123', provider_domain_id: 're_123' })] });
+
+		const moved = await repo.upsertDomain({
+			id: 'example.com',
+			name: 'Example.com',
+			status: 'verified',
+			region: null,
+			sendingEnabled: true,
+			receivingEnabled: true
+		});
+
+		assert.equal(domains.length, 1);
+		assert.equal(moved.id, 're_123');
+		assert.equal(moved.provider_domain_id, 'example.com');
+	});
+
+	test('a row from before the migration reads its provider id from its own id', async () => {
+		const { repo } = setup({ domains: [domainRow({ id: 're_123', provider_domain_id: null })] });
+		assert.equal((await repo.getDomain('re_123'))?.provider_domain_id, 're_123');
 	});
 
 	test('markDomainMissing flags the domain without deleting it', async () => {
