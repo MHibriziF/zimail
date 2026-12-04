@@ -180,7 +180,14 @@ export function createD1DomainsRepository(db: D1Database): DomainsRepository {
 			await db
 				.prepare(
 					`INSERT INTO domains (id, provider_domain_id, name, status, region, sending_enabled, receiving_enabled, synced_at)
-					 VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'))`
+					 VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'))
+					 ON CONFLICT(id) DO UPDATE SET
+						provider_domain_id = excluded.provider_domain_id,
+						status = excluded.status,
+						region = excluded.region,
+						sending_enabled = excluded.sending_enabled,
+						receiving_enabled = excluded.receiving_enabled,
+						synced_at = excluded.synced_at`
 				)
 				.bind(
 					domain.id,

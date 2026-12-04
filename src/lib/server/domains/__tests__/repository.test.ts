@@ -104,6 +104,18 @@ function setup(seed: { domains?: DomainRow[]; addresses?: AddressRow[]; unrouted
 				number,
 				number
 			];
+			// ON CONFLICT(id): a concurrent connect of the same domain inserted it first.
+			const existing = domains.find((row) => row.id === id);
+			if (existing) {
+				Object.assign(existing, {
+					provider_domain_id: providerId,
+					status,
+					region,
+					sending_enabled: sendingEnabled,
+					receiving_enabled: receivingEnabled
+				});
+				return [];
+			}
 			domains.push(
 				domainRow({
 					id,
