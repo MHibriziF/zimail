@@ -125,6 +125,7 @@ export const POST: RequestHandler = async ({ request, locals, platform }) => {
 		for (const id of ids) {
 			const [domain] = await domains.connect([id]);
 			await recordConnect(audit, locals.user, before.get(domain.id), domain, provider);
+			before.set(domain.id, domain);
 			connected.push(domain);
 		}
 		return json({ connected, domains: await domains.listConnected() }, { status: 201 });

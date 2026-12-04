@@ -119,8 +119,15 @@ function setup(seed: { domains?: DomainRow[]; addresses?: AddressRow[]; unrouted
 			return [];
 		}
 		if (sql.startsWith('UPDATE domains SET status = ?, region = ?')) {
-			const [status, region, sendingEnabled, receivingEnabled, id] = args as [string, string | null, number, number, string];
-			const row = domains.find((row) => row.id === id);
+			const [status, region, sendingEnabled, receivingEnabled, id, providerId] = args as [
+				string,
+				string | null,
+				number,
+				number,
+				string,
+				string
+			];
+			const row = domains.find((row) => row.id === id && (row.provider_domain_id ?? row.id) === providerId);
 			if (!row) return [];
 			Object.assign(row, { status, region, sending_enabled: sendingEnabled, receiving_enabled: receivingEnabled, synced_at: 'now' });
 			return [row];
@@ -265,11 +272,14 @@ describe('DomainsRepository — domains', () => {
 		const { repo, domains } = setup({ domains: [domainRow({ status: 'pending', sending_enabled: 0 })] });
 		const remote = { id: 'domain-1', name: 'example.com', status: 'verified', sendingEnabled: true, receivingEnabled: true };
 
-		const saved = await repo.updateDomainStatus('domain-1', remote);
+		const saved = await repo.updateDomainStatus('domain-1', 'domain-1', remote);
 		assert.equal(saved?.status, 'verified');
 		assert.equal(domains[0].sending_enabled, 1);
 
-		assert.equal(await repo.updateDomainStatus('gone', remote), null);
+		assert.equal(await repo.updateDomainStatus('gone', 'gone', remote), null);
+		// Linked to another provider since the status was read: left alone.
+		assert.equal(await repo.updateDomainStatus('domain-1', 'old-provider-id', { ...remote, status: 'failed' }), null);
+		assert.equal(domains[0].status, 'verified');
 		assert.equal(domains.length, 1);
 	});
 

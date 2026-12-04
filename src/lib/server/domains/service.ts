@@ -188,7 +188,7 @@ export function createDomainsService(deps: DomainsServiceDeps): DomainsService {
 			for (const domain of connected) {
 				const match = byId.get(domain.provider_domain_id);
 				if (match) {
-					await repo.updateDomainStatus(domain.id, match);
+					await repo.updateDomainStatus(domain.id, domain.provider_domain_id, match);
 				} else {
 					await repo.markDomainMissing(domain.id);
 				}
@@ -208,10 +208,14 @@ export function createDomainsService(deps: DomainsServiceDeps): DomainsService {
 		async refreshDomain(id) {
 			const domain = await repo.getDomain(id);
 			if (!domain) throw new Error('Domain not connected');
-			const remote = await requireProvider(deps).getDomain(domain.provider_domain_id);
-			const updated = await repo.updateDomainStatus(domain.id, remote);
-			if (!updated) throw new Error('Domain not connected');
-			return updated;
+			const providerId = domain.provider_domain_id;
+			const remote = await requireProvider(deps).getDomain(providerId);
+			const updated = await repo.updateDomainStatus(domain.id, providerId, remote);
+			if (updated) return updated;
+			// Moved to another provider while we asked: the newer link's status stands.
+			const current = await repo.getDomain(id);
+			if (!current) throw new Error('Domain not connected');
+			return current;
 		},
 
 		async refreshUnsent(domains) {
@@ -219,16 +223,19 @@ export function createDomainsService(deps: DomainsServiceDeps): DomainsService {
 			const refreshed: Array<Domain | null> = await Promise.all(
 				domains.map(async (domain) => {
 					if (domain.sending_enabled) return domain;
+					const providerId = domain.provider_domain_id;
 
 					let remote: ProviderDomain;
 					try {
-						remote = await requireProvider(deps).getDomain(domain.provider_domain_id);
+						remote = await requireProvider(deps).getDomain(providerId);
 					} catch {
 						return domain;
 					}
 					if (!providerStatusChanged(domain, remote)) return domain;
 
-					const updated = await repo.updateDomainStatus(domain.id, remote);
+					const updated =
+						(await repo.updateDomainStatus(domain.id, providerId, remote)) ??
+						(await repo.getDomain(domain.id));
 					if (updated?.sending_enabled) nowSending.push(updated.id);
 					return updated;
 				})

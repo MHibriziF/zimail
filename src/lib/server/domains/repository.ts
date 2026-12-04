@@ -113,7 +113,8 @@ export type DomainsRepository = {
 	setCatchallUser(domainId: string, userId: string | null): Promise<void>;
 	markDomainMissing(id: string): Promise<void>;
 	/** Updates a connected domain's provider status; null when it is no longer connected. Never inserts. */
-	updateDomainStatus(id: string, domain: ProviderDomain): Promise<Domain | null>;
+	/** Only while the row is still linked to `providerId`; null when it moved or was disconnected meanwhile. */
+	updateDomainStatus(id: string, providerId: string, domain: ProviderDomain): Promise<Domain | null>;
 
 	listAddressesForUser(userId: string): Promise<MailAddress[]>;
 	listAllAddresses(): Promise<MailAddress[]>;
@@ -222,18 +223,19 @@ export function createD1DomainsRepository(db: D1Database): DomainsRepository {
 				.run();
 		},
 
-		async updateDomainStatus(id, domain) {
+		async updateDomainStatus(id, providerId, domain) {
 			const row = await db
 				.prepare(
 					`UPDATE domains SET status = ?, region = ?, sending_enabled = ?, receiving_enabled = ?,
-					 synced_at = datetime('now') WHERE id = ? RETURNING *`
+					 synced_at = datetime('now') WHERE id = ? AND COALESCE(provider_domain_id, id) = ? RETURNING *`
 				)
 				.bind(
 					domain.status,
 					domain.region ?? null,
 					domain.sendingEnabled ? 1 : 0,
 					domain.receivingEnabled ? 1 : 0,
-					id
+					id,
+					providerId
 				)
 				.first<DomainRow>();
 			return row ? mapDomain(row) : null;

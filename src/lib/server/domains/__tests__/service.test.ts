@@ -86,9 +86,9 @@ function fakeRepo(
 			const found = domains.find((d) => d.id === domainId);
 			if (found) found.catchall_user_id = userId;
 		},
-		async updateDomainStatus(id: string, providerDomain: ProviderDomain) {
+		async updateDomainStatus(id: string, providerId: string, providerDomain: ProviderDomain) {
 			const found = domains.find((d) => d.id === id);
-			if (!found) return null;
+			if (!found || found.provider_domain_id !== providerId) return null;
 			Object.assign(found, {
 				status: providerDomain.status,
 				region: providerDomain.region ?? null,
@@ -428,9 +428,9 @@ describe('refreshUnsent', () => {
 		const repo = fakeRepo({ domains: stored });
 		let writes = 0;
 		const update = repo.updateDomainStatus;
-		repo.updateDomainStatus = (id, remote) => {
+		repo.updateDomainStatus = (id, providerId, remote) => {
 			writes++;
-			return update(id, remote);
+			return update(id, providerId, remote);
 		};
 		const provider = fakeProvider([
 			{ id: 'still', name: 'still.com', status: 'pending', sendingEnabled: false, receivingEnabled: false }
@@ -508,6 +508,30 @@ describe('moving a domain to another provider (#309)', () => {
 			(await service.listAllAddresses()).map((a) => a.domain_id),
 			['re_123']
 		);
+	});
+
+	test('a status read from the old provider does not land after the domain moved', async () => {
+		const repo = fakeRepo({ domains: [resendLinked()] });
+		const resend = fakeProvider([
+			{ id: 're_123', name: 'example.com', status: 'pending', sendingEnabled: false, receivingEnabled: false }
+		]);
+		let moveMidway = true;
+		const getDomain = resend.getDomain;
+		resend.getDomain = async (id) => {
+			const remote = await getDomain(id);
+			if (moveMidway) {
+				moveMidway = false;
+				await repo.upsertDomain(smtpDomain);
+			}
+			return remote;
+		};
+		const service = createDomainsService({ repo, getProvider: () => resend });
+
+		const result = await service.refreshDomain('re_123');
+
+		assert.equal(result.provider_domain_id, 'example.com');
+		assert.equal(result.status, 'verified');
+		assert.equal(result.sending_enabled, true);
 	});
 
 	test('status checks after the move ask the new provider by its own id', async () => {
