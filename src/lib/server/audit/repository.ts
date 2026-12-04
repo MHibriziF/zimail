@@ -1,5 +1,5 @@
 import type { D1Database } from '@cloudflare/workers-types';
-import { isAdminAction, type AdminAction, type AuditDetail, type AuditEntry } from '$lib/admin-audit';
+import { ADMIN_ACTIONS, isAdminAction, type AdminAction, type AuditDetail, type AuditEntry } from '$lib/admin-audit';
 
 export type NewAuditEntry = {
 	id: string;
@@ -77,8 +77,9 @@ export function createD1AuditRepository(db: D1Database): AuditRepository {
 		},
 
 		async list({ action, limit, offset }) {
-			const filter = action ? 'WHERE action = ?' : '';
-			const args: unknown[] = action ? [action, limit + 1, offset] : [limit + 1, offset];
+			const actions: readonly string[] = action ? [action] : ADMIN_ACTIONS;
+			const filter = `WHERE action IN (${actions.map(() => '?').join(', ')})`;
+			const args: unknown[] = [...actions, limit + 1, offset];
 			const { results } = await db
 				.prepare(`SELECT * FROM admin_audit ${filter} ORDER BY created_at DESC, rowid DESC LIMIT ? OFFSET ?`)
 				.bind(...args)

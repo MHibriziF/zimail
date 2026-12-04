@@ -77,7 +77,7 @@ describe('record', () => {
 		const original = console.error;
 		console.error = () => {};
 		try {
-			await service.record(admin, 'domain.disconnect', { id: 'd1', label: 'example.com' });
+			await assert.doesNotReject(service.record(admin, 'domain.disconnect', { id: 'd1', label: 'example.com' }));
 		} finally {
 			console.error = original;
 		}

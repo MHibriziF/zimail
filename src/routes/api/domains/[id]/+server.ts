@@ -35,7 +35,10 @@ export const PATCH: RequestHandler = async ({ params, request, locals, platform 
 	if (body.catchallUserId !== undefined) {
 		const catchallUserId = body.catchallUserId || null;
 		await domains.setCatchallUser(domain.id, catchallUserId);
-		const owner = catchallUserId ? await getAuthService(platform).getUserById(catchallUserId) : null;
+		// The change is saved; a failed name lookup only costs the entry its label.
+		const owner = catchallUserId
+			? await getAuthService(platform).getUserById(catchallUserId).catch(() => null)
+			: null;
 		await getAuditService(platform).record(
 			locals.user,
 			'domain.catchall',

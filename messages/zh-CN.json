@@ -759,7 +759,7 @@
 		"auditUserCreateAdmin": "创建了管理员 {target}",
 		"auditUserDelete": "删除了 {target}",
 		"auditPasswordTemporary": "为 {target} 设置了临时密码",
-		"auditPasswordLink": "向 {target} 发送了密码重置链接",
+		"auditPasswordLink": "已让 {target} 退出登录，并发起了通过链接重置密码",
 		"auditPasswordSet": "为 {target} 设置了新密码",
 		"auditRoleGranted": "将 {target} 设为管理员",
 		"auditRoleRevoked": "取消了 {target} 的管理员身份",

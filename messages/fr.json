@@ -759,7 +759,7 @@
 		"auditUserCreateAdmin": "A créé {target} comme admin",
 		"auditUserDelete": "A supprimé {target}",
 		"auditPasswordTemporary": "A donné un mot de passe temporaire à {target}",
-		"auditPasswordLink": "A envoyé un lien de réinitialisation à {target}",
+		"auditPasswordLink": "A déconnecté {target} et lancé une réinitialisation du mot de passe par lien",
 		"auditPasswordSet": "A défini un nouveau mot de passe pour {target}",
 		"auditRoleGranted": "A fait de {target} un admin",
 		"auditRoleRevoked": "A retiré le rôle admin à {target}",

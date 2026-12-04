@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createFakeD1 } from '../../__tests__/support/fake-d1';
 import { createD1AuditRepository } from '../repository';
+import { ADMIN_ACTIONS } from '$lib/admin-audit';
 
 type Query = { sql: string; args: unknown[] };
 
@@ -47,12 +48,12 @@ test('list filters by action, pages newest first, and asks for one extra row', a
 	const { repo, queries } = setup();
 	await repo.list({ action: 'domain.connect', limit: 50, offset: 100 });
 
-	assert.match(queries[0].sql, /WHERE action = \? ORDER BY created_at DESC, rowid DESC LIMIT \? OFFSET \?/);
+	assert.match(queries[0].sql, /WHERE action IN \(\?\) ORDER BY created_at DESC, rowid DESC LIMIT \? OFFSET \?/);
 	assert.deepEqual(queries[0].args, ['domain.connect', 51, 100]);
 
+	// Without a filter, only actions this version knows are paged, so an unknown one can't eat a slot.
 	await repo.list({ action: null, limit: 50, offset: 0 });
-	assert.doesNotMatch(queries[1].sql, /WHERE/);
-	assert.deepEqual(queries[1].args, [51, 0]);
+	assert.deepEqual(queries[1].args, [...ADMIN_ACTIONS, 51, 0]);
 });
 
 test('list maps rows, and skips actions this version does not know', async () => {

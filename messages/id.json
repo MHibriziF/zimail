@@ -759,7 +759,7 @@
 		"auditUserCreateAdmin": "Membuat {target} sebagai admin",
 		"auditUserDelete": "Menghapus {target}",
 		"auditPasswordTemporary": "Memberi {target} kata sandi sementara",
-		"auditPasswordLink": "Mengirim tautan reset kata sandi ke {target}",
+		"auditPasswordLink": "Mengeluarkan {target} dan memulai reset kata sandi lewat tautan",
 		"auditPasswordSet": "Mengatur kata sandi baru untuk {target}",
 		"auditRoleGranted": "Menjadikan {target} admin",
 		"auditRoleRevoked": "Mencabut admin dari {target}",

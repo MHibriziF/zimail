@@ -95,11 +95,15 @@ export const POST: RequestHandler = async ({ request, locals, platform }) => {
 
 	const domains = getDomainsService(platform);
 
+	const audit = getAuditService(platform);
+
 	try {
-		const connected = await domains.connect(ids);
-		const audit = getAuditService(platform);
-		for (const domain of connected) {
+		// One at a time, so a domain that connected before a later one failed is still recorded.
+		const connected = [];
+		for (const id of ids) {
+			const [domain] = await domains.connect([id]);
 			await audit.record(locals.user, 'domain.connect', { id: domain.id, label: domain.name });
+			connected.push(domain);
 		}
 		return json({ connected, domains: await domains.listConnected() }, { status: 201 });
 	} catch (error) {
