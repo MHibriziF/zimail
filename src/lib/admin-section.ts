@@ -2,7 +2,7 @@
  * The Admin page's sections (#300), each at `/admin/<section>`. Shared by the
  * route that checks the URL and the sub-navigation that links to them.
  */
-export const ADMIN_SECTIONS = ['domains', 'users', 'unrouted'] as const;
+export const ADMIN_SECTIONS = ['domains', 'users', 'unrouted', 'activity'] as const;
 
 export type AdminSection = (typeof ADMIN_SECTIONS)[number];
 

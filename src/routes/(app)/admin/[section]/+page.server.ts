@@ -4,6 +4,8 @@ import { isAdminSection } from '$lib/admin-section';
 import { getAuthService } from '$lib/server/auth';
 import { listAvailableDomains, providerLoadError, safeEmailProviderKind } from '$lib/server/context';
 import { getDomainsService, type UnroutedEmail } from '$lib/server/domains';
+import { getAuditService } from '$lib/server/audit';
+import { isAdminAction, type AuditEntry } from '$lib/admin-audit';
 import type { AvailableDomain, MailAddress, User } from '$lib/types';
 
 const UNROUTED_SHOWN = 25;
@@ -11,7 +13,7 @@ const UNROUTED_SHOWN = 25;
 type ProviderDomains = { available: AvailableDomain[]; loadError: string | null };
 
 /** Each section loads only what it shows; only Domains asks the mail provider for anything. */
-export const load: PageServerLoad = async ({ params, locals, platform }) => {
+export const load: PageServerLoad = async ({ params, url, locals, platform }) => {
 	const section = params.section;
 	if (!isAdminSection(section)) {
 		throw error(404, 'Not found');
@@ -28,9 +30,17 @@ export const load: PageServerLoad = async ({ params, locals, platform }) => {
 		unrouted: [] as UnroutedEmail[],
 		recoverable: [] as string[],
 		nowSending: [] as string[],
+		activity: { entries: [] as AuditEntry[], page: 1, hasMore: false, action: null as string | null },
 		loadError: null as string | null
 	};
 	if (!platform?.env.DB) return { ...empty, loadError: 'Database unavailable' };
+
+	if (section === 'activity') {
+		const requested = url.searchParams.get('action');
+		const action = isAdminAction(requested) ? requested : null;
+		const page = await getAuditService(platform).list({ action, page: Number(url.searchParams.get('page')) || 1 });
+		return { ...empty, activity: { ...page, action } };
+	}
 
 	const domains = getDomainsService(platform);
 	if (section === 'unrouted') {
